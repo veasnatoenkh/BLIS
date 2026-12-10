@@ -4,46 +4,17 @@
 @inject IDbContextFactory<AppDbContext> DbFactory
 
 <PageTitle>@_p?.ReceiptNo</PageTitle>
-@if (_p != null)
-{
-    <div class="receipt">
-        <SchoolHeader>
-            <div style="text-align:right">
-                <div class="moul" style="font-size:1.1rem">បង្កាន់ដៃបង់ប្រាក់</div>
-                <div style="font-weight:700">RECEIPT</div>
-                <div>Nº <b>@_p.ReceiptNo</b></div>
-            </div>
-        </SchoolHeader>
-        <table>
-            <tr><th style="width:35%">កាលបរិច្ឆេទ / Date</th><td>@_p.PaidAt.ToString("dd/MM/yyyy HH:mm")</td></tr>
-            <tr><th>អត្តលេខ / Student ID</th><td>@_p.Fee?.Student?.StudentCode</td></tr>
-            <tr><th>ឈ្មោះសិស្ស / Student</th><td>@_p.Fee?.Student?.Display</td></tr>
-            <tr><th>ថ្នាក់ / Class</th><td>@_p.Fee?.Student?.Class?.Name</td></tr>
-            <tr><th>បង់សម្រាប់ / For</th><td>@_p.Fee?.Description</td></tr>
-            <tr><th>ចំនួនទឹកប្រាក់ / Amount</th><td style="font-size:1.3rem"><b>@L.Money(_p.Amount)</b></td></tr>
-            <tr><th>វិធីបង់ / Method</th><td>@_p.Method</td></tr>
-            <tr><th>នៅសល់ / Balance</th><td>@L.Money(_balance)</td></tr>
-            @if (!string.IsNullOrEmpty(_p.Note)) { <tr><th>ចំណាំ / Note</th><td>@_p.Note</td></tr> }
-        </table>
-        <div style="display:flex;justify-content:space-between;margin-top:50px">
-            <div style="text-align:center">អ្នកបង់ប្រាក់ / Payer<br /><br /><br />__________________</div>
-            <div style="text-align:center">អ្នកទទួល / Received by<br /><br /><br />__________________<br />@_p.ReceivedBy</div>
-        </div>
-        <p style="text-align:center;font-size:.8rem;color:#777;margin-top:24px">សូមរក្សាបង្កាន់ដៃនេះទុក · Please keep this receipt</p>
-    </div>
-}
+@if (_p?.Fee?.Student != null) { <FeeSlip F="_p.Fee" S="_p.Fee.Student" P="_p" TotalPaid="_paid" /> }
 @code {
     [Parameter] public int Id { get; set; }
     private Payment? _p;
-    private decimal _balance;
+    private decimal _paid;
     protected override async Task OnParametersSetAsync()
     {
         await using var db = await DbFactory.CreateDbContextAsync();
-        _p = await db.Payments.Include(p => p.Fee).ThenInclude(f => f!.Student).ThenInclude(s => s!.Class).AsNoTracking().FirstOrDefaultAsync(p => p.Id == Id);
+        _p = await db.Payments.Include(p => p.Fee).ThenInclude(f => f!.Student).ThenInclude(s => s!.Class)
+            .Include(p => p.Fee).ThenInclude(f => f!.Course).AsNoTracking().FirstOrDefaultAsync(p => p.Id == Id);
         if (_p?.Fee != null)
-        {
-            var paid = (await db.Payments.Where(x => x.FeeId == _p.FeeId).Select(x => x.Amount).ToListAsync()).Sum();
-            _balance = _p.Fee.Amount - _p.Fee.Discount - paid;
-        }
+            _paid = (await db.Payments.Where(x => x.FeeId == _p.FeeId && x.PaidAt <= _p.PaidAt).Select(x => x.Amount).ToListAsync()).Sum();
     }
 }

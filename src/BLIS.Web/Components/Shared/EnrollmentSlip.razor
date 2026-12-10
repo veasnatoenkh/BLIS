@@ -1,6 +1,6 @@
 @inject SettingsService Settings
 
-<div class="receipt" style="max-width:800px">
+<div class="receipt slip" style="max-width:800px">
     <SchoolHeader>
         <div style="text-align:right">
             <div class="moul" style="font-size:1rem">វិក្កយបត្រចុះឈ្មោះចូលរៀន</div>
@@ -13,8 +13,8 @@
     <div style="display:flex;gap:16px">
         <div style="flex:1">
             <table>
-                @if (!string.IsNullOrEmpty(StudentCode)) { <tr><th style="width:40%">អត្តលេខ / Student ID</th><td><b>@StudentCode</b></td></tr> }
-                <tr><th style="width:40%">ឈ្មោះខ្មែរ / Khmer name</th><td><b>@A.NameKh</b></td></tr>
+                @if (!string.IsNullOrEmpty(StudentCode)) { <tr><th>អត្តលេខ / Student ID</th><td><b>@StudentCode</b></td></tr> }
+                <tr><th>ឈ្មោះខ្មែរ / Khmer name</th><td><b>@A.NameKh</b></td></tr>
                 <tr><th>ឈ្មោះឡាតាំង / Latin name</th><td>@A.LastName.ToUpperInvariant() @A.FirstName.ToUpperInvariant()</td></tr>
                 <tr><th>ភេទ / Gender</th><td>@(A.Gender == Gender.Female ? "ស្រី / Female" : "ប្រុស / Male")</td></tr>
                 <tr><th>ថ្ងៃខែឆ្នាំកំណើត / Date of birth</th><td>@A.DateOfBirth?.ToString("dd/MM/yyyy")</td></tr>
@@ -33,7 +33,7 @@
     </div>
 
     <table style="margin-top:10px">
-        <tr style="background:#F3F4F6"><th style="width:40%">មុខវិជ្ជា / Program</th><td><b>@(A.Course?.NameKh) @(A.Course == null ? "" : $"({A.Course.Name})")</b></td></tr>
+        <tr style="background:#F3F4F6"><th>មុខវិជ្ជា / Program</th><td><b>@(A.Course?.NameKh) @(A.Course == null ? "" : $"({A.Course.Name})")</b></td></tr>
         @if (A.DesiredClass != null) { <tr><th>ថ្នាក់ / Class</th><td>@A.DesiredClass.Name</td></tr> }
         <tr><th>ម៉ោងសិក្សា / Study time</th><td>@StudyTimeText</td></tr>
         <tr><th>តម្លៃសិក្សា / Tuition</th><td>$@A.Price.ToString("#,##0.00")@(A.Course?.IsMonthly == true ? " / ខែ (month)" : "")</td></tr>

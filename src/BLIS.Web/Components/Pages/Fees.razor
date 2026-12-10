@@ -44,6 +44,7 @@
                 <MudTd DataLabel="@L["Due date"]"><span class="@(context.Balance > 0 && context.DueDate < DateTime.Today ? "mud-error-text" : "")">@L.Date(context.DueDate)</span></MudTd>
                 <MudTd>
                     @if (context.Balance > 0) { <MudButton Size="Size.Small" Variant="Variant.Filled" Color="Color.Success" StartIcon="@Icons.Material.Filled.Payments" OnClick="@(() => OpenPay(context))">@L["Pay"]</MudButton> }
+                    <MudTooltip Text="@L["Invoice"]"><MudIconButton Icon="@Icons.Material.Filled.Print" Size="Size.Small" Href="@($"/print/invoice/{context.Id}")" Target="_blank" /></MudTooltip>
                     <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" OnClick="@(() => EditFee(context))" />
                     <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" Color="Color.Error" OnClick="@(() => DeleteFee(context))" />
                 </MudTd>

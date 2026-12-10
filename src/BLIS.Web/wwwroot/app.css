@@ -79,3 +79,15 @@ html, body { font-family: 'Kantumruy Pro', 'Segoe UI', Roboto, sans-serif; }
 @media print and (orientation: landscape) { .certificate { height: 180mm; } }
 
 .school-banner { background: linear-gradient(120deg,#082A42 0%,#0B3B5C 55%,#8A6D1D 100%) !important; color: #fff !important; border-bottom: 3px solid #C9A227; }
+
+/* One-page invoices / receipts (enrollment + fees) */
+.slip th { white-space: nowrap; width: 62mm; }
+.slip th, .slip td { padding: 5px 8px; font-size: .9rem; line-height: 1.35; }
+@media print {
+    @page { size: A4 portrait; margin: 8mm; }
+    .slip { max-width: none !important; width: 100%; padding: 0 !important; font-size: 13px; page-break-inside: avoid; break-inside: avoid; }
+    .slip th, .slip td { padding: 6px 8px !important; font-size: 13px !important; line-height: 1.35; }
+    .slip table { margin-top: 6px !important; }
+    .slip img[alt=KHQR] { width: 38mm !important; }
+    .slip, .slip * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}
