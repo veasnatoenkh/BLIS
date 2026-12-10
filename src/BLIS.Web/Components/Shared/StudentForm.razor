@@ -21,9 +21,14 @@
         </MudSelect>
     </MudItem>
     <MudItem xs="6" sm="4"><MudTextField @bind-Value="Model.Phone" Label="@L["Phone"]" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
-    <MudItem xs="12" sm="6"><MudTextField @bind-Value="Model.ParentName" Label="@L["Parent / guardian"]" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
-    <MudItem xs="12" sm="6"><MudTextField @bind-Value="Model.ParentPhone" Label="@L["Parent phone"]" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
-    <MudItem xs="12"><MudTextField @bind-Value="Model.Address" Label="@L["Address"]" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+    <MudItem xs="12" sm="6"><MudTextField @bind-Value="Model.PlaceOfBirth" Label="@L["Place of birth"]" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+    <MudItem xs="12" sm="6"><MudTextField @bind-Value="Model.StudyTime" Label="@L["Study time"]" HelperText="Mon-Fri 16:00-17:00" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+    <MudItem xs="12" sm="6"><MudTextField @bind-Value="Model.FatherName" Label="@L["Father's name"]" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+    <MudItem xs="12" sm="6"><MudTextField @bind-Value="Model.MotherName" Label="@L["Mother's name"]" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+    <MudItem xs="12" sm="4"><MudTextField @bind-Value="Model.ParentName" Label="@L["Parent / guardian"]" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+    <MudItem xs="6" sm="4"><MudTextField @bind-Value="Model.ParentPhone" Label="@L["Guardian phone 1"]" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+    <MudItem xs="6" sm="4"><MudTextField @bind-Value="Model.ParentPhone2" Label="@L["Guardian phone 2"]" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+    <MudItem xs="12"><MudTextField @bind-Value="Model.Address" Label="@L["Current address"]" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
 </MudGrid>
 @code {
     [Parameter, EditorRequired] public Student Model { get; set; } = default!;

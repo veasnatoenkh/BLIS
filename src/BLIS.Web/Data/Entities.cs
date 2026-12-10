@@ -26,6 +26,8 @@ public enum PromotionResult { Promoted, Repeated, Graduated }
 public enum TransactionType { Income, Expense }
 public enum LeaveStatus { Pending, Approved, Rejected }
 public enum PaymentMethod { Cash, ABA, Wing, ACLEDA, BankTransfer, Other }
+public enum TeachingType { FullTime, PartTime, Weekend }
+public enum ProgramType { FullTime, PartTime }
 
 public class AcademicYear
 {
@@ -62,6 +64,9 @@ public class Teacher
     [Required, MaxLength(150)] public string FullName { get; set; } = "";
     [MaxLength(150)] public string FullNameKh { get; set; } = "";
     public Gender Gender { get; set; }
+    public DateTime? DateOfBirth { get; set; }
+    [MaxLength(100)] public string EducationLevel { get; set; } = "";
+    public TeachingType TeachingType { get; set; }
     [MaxLength(30)] public string Phone { get; set; } = "";
     [MaxLength(150)] public string Email { get; set; } = "";
     [MaxLength(300)] public string Address { get; set; } = "";
@@ -95,6 +100,13 @@ public class Course
     public int DurationWeeks { get; set; }
     public int TotalHours { get; set; }
     public decimal Price { get; set; }
+    /// <summary>True when Price is per month (study programs), false for a one-time course price.</summary>
+    public bool IsMonthly { get; set; }
+    public ProgramType ProgramType { get; set; } = ProgramType.PartTime;
+    /// <summary>Comma separated day options, e.g. "Mon-Fri, Sat-Sun".</summary>
+    [MaxLength(200)] public string Days { get; set; } = "";
+    /// <summary>Comma separated time slots, e.g. "16:00-17:00, 17:00-18:00".</summary>
+    [MaxLength(500)] public string TimeSlots { get; set; } = "";
     public int? TeacherId { get; set; }
     public Teacher? Teacher { get; set; }
     public DateTime? StartDate { get; set; }
@@ -112,10 +124,15 @@ public class Student
     [MaxLength(150)] public string NameKh { get; set; } = "";
     public Gender Gender { get; set; }
     public DateTime? DateOfBirth { get; set; }
+    [MaxLength(200)] public string PlaceOfBirth { get; set; } = "";
     [MaxLength(30)] public string Phone { get; set; } = "";
+    [MaxLength(150)] public string FatherName { get; set; } = "";
+    [MaxLength(150)] public string MotherName { get; set; } = "";
     [MaxLength(150)] public string ParentName { get; set; } = "";
     [MaxLength(30)] public string ParentPhone { get; set; } = "";
+    [MaxLength(30)] public string ParentPhone2 { get; set; } = "";
     [MaxLength(300)] public string Address { get; set; } = "";
+    [MaxLength(100)] public string StudyTime { get; set; } = "";
     [MaxLength(300)] public string? PhotoPath { get; set; }
     public int? ClassId { get; set; }
     public SchoolClass? Class { get; set; }
@@ -149,10 +166,19 @@ public class EnrollmentApplication
     [MaxLength(150)] public string NameKh { get; set; } = "";
     public Gender Gender { get; set; }
     public DateTime? DateOfBirth { get; set; }
+    [MaxLength(200)] public string PlaceOfBirth { get; set; } = "";
     [MaxLength(30)] public string Phone { get; set; } = "";
+    [MaxLength(150)] public string FatherName { get; set; } = "";
+    [MaxLength(150)] public string MotherName { get; set; } = "";
     [MaxLength(150)] public string ParentName { get; set; } = "";
     [MaxLength(30)] public string ParentPhone { get; set; } = "";
+    [MaxLength(30)] public string ParentPhone2 { get; set; } = "";
     [MaxLength(300)] public string Address { get; set; } = "";
+    [MaxLength(100)] public string StudyTime { get; set; } = "";
+    public decimal Price { get; set; }
+    public decimal PaidAmount { get; set; }
+    public PaymentMethod PaymentMethod { get; set; } = PaymentMethod.ACLEDA;
+    [MaxLength(30)] public string? ReceiptNo { get; set; }
     [MaxLength(300)] public string? PhotoPath { get; set; }
     public int? DesiredClassId { get; set; }
     public SchoolClass? DesiredClass { get; set; }

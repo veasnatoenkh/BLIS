@@ -1,8 +1,11 @@
+@inject SettingsService Settings
+
 <MudGrid Spacing="2">
+    <MudItem xs="12"><MudText Typo="Typo.subtitle1" Color="Color.Primary"><b>១. @L["Student information"]</b></MudText></MudItem>
     <MudItem xs="12"><PhotoCropper @bind-Value="Model.PhotoPath" Folder="applications" Required="true" Error="@PhotoError" /></MudItem>
-    <MudItem xs="12" sm="6"><MudTextField @bind-Value="Model.LastName" Label="@($"{L["Last name"]} *")" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
-    <MudItem xs="12" sm="6"><MudTextField @bind-Value="Model.FirstName" Label="@($"{L["First name"]} *")" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
-    <MudItem xs="12" sm="6"><MudTextField @bind-Value="Model.NameKh" Label="@L["Khmer name"]" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+    <MudItem xs="12" sm="6"><MudTextField @bind-Value="Model.NameKh" Label="@($"{L["Khmer name"]} *")" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+    <MudItem xs="6" sm="3"><MudTextField @bind-Value="Model.LastName" Label="@($"{L["Last name (Latin)"]} *")" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+    <MudItem xs="6" sm="3"><MudTextField @bind-Value="Model.FirstName" Label="@($"{L["First name (Latin)"]} *")" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
     <MudItem xs="6" sm="3">
         <MudSelect T="Gender" @bind-Value="Model.Gender" Label="@L["Gender"]" Variant="Variant.Outlined" Margin="Margin.Dense">
             <MudSelectItem T="Gender" Value="Gender.Male">@L["Male"]</MudSelectItem>
@@ -10,25 +13,103 @@
         </MudSelect>
     </MudItem>
     <MudItem xs="6" sm="3"><MudDatePicker @bind-Date="Model.DateOfBirth" Label="@L["Date of birth"]" DateFormat="dd/MM/yyyy" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+    <MudItem xs="12" sm="6"><MudTextField @bind-Value="Model.PlaceOfBirth" Label="@L["Place of birth"]" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+    <MudItem xs="12" sm="8"><MudTextField @bind-Value="Model.Address" Label="@L["Current address"]" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
     <MudItem xs="12" sm="4"><MudTextField @bind-Value="Model.Phone" Label="@L["Phone"]" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
-    <MudItem xs="12" sm="4"><MudTextField @bind-Value="Model.ParentName" Label="@L["Parent / guardian"]" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
-    <MudItem xs="12" sm="4"><MudTextField @bind-Value="Model.ParentPhone" Label="@L["Parent phone"]" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
-    <MudItem xs="12"><MudTextField @bind-Value="Model.Address" Label="@L["Address"]" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+
+    <MudItem xs="12"><MudText Typo="Typo.subtitle1" Color="Color.Primary" Class="mt-2"><b>២. @L["Parents / guardian"]</b></MudText></MudItem>
+    <MudItem xs="12" sm="6"><MudTextField @bind-Value="Model.FatherName" Label="@L["Father's name"]" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+    <MudItem xs="12" sm="6"><MudTextField @bind-Value="Model.MotherName" Label="@L["Mother's name"]" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+    <MudItem xs="12" sm="6"><MudTextField @bind-Value="Model.ParentPhone" Label="@($"{L["Guardian phone 1"]} *")" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+    <MudItem xs="12" sm="6"><MudTextField @bind-Value="Model.ParentPhone2" Label="@L["Guardian phone 2"]" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+
+    <MudItem xs="12"><MudText Typo="Typo.subtitle1" Color="Color.Primary" Class="mt-2"><b>៣. @L["Study program"]</b></MudText></MudItem>
     <MudItem xs="12" sm="6">
-        <MudSelect T="int?" @bind-Value="Model.DesiredClassId" Label="@L["Desired class"]" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true">
+        <MudSelect T="int?" Value="Model.CourseId" ValueChanged="ProgramChanged" Label="@($"{L["Program / level"]} *")" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true">
+            @foreach (var c in Courses) { <MudSelectItem T="int?" Value="@c.Id">@CourseName(c) — @L.Money(c.Price)@(c.IsMonthly ? L["/month"] : "")</MudSelectItem> }
+        </MudSelect>
+    </MudItem>
+    <MudItem xs="12" sm="6">
+        <MudSelect T="int?" @bind-Value="Model.DesiredClassId" Label="@L["Class"]" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true">
             @foreach (var c in Classes) { <MudSelectItem T="int?" Value="@c.Id">@c.Name</MudSelectItem> }
         </MudSelect>
     </MudItem>
-    <MudItem xs="12" sm="6">
-        <MudSelect T="int?" @bind-Value="Model.CourseId" Label="@L["Course"]" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true">
-            @foreach (var c in Courses) { <MudSelectItem T="int?" Value="@c.Id">@(L.IsKhmer && !string.IsNullOrEmpty(c.NameKh) ? c.NameKh : c.Name) (@L.Money(c.Price))</MudSelectItem> }
-        </MudSelect>
+    @if (_program != null)
+    {
+        <MudItem xs="12" sm="4">
+            <MudSelect T="string" Value="_days" ValueChanged="@(v => { _days = v; UpdateStudyTime(); })" Label="@L["Study days"]" Variant="Variant.Outlined" Margin="Margin.Dense">
+                @foreach (var d in Split(_program.Days)) { <MudSelectItem T="string" Value="@d">@DaysText(d)</MudSelectItem> }
+            </MudSelect>
+        </MudItem>
+        <MudItem xs="12" sm="4">
+            <MudSelect T="string" Value="_slot" ValueChanged="@(v => { _slot = v; UpdateStudyTime(); })" Label="@($"{L["Study time"]} *")" Variant="Variant.Outlined" Margin="Margin.Dense">
+                @foreach (var t in Split(_program.TimeSlots)) { <MudSelectItem T="string" Value="@t">@t</MudSelectItem> }
+            </MudSelect>
+        </MudItem>
+    }
+    else
+    {
+        <MudItem xs="12" sm="8"><MudTextField @bind-Value="Model.StudyTime" Label="@L["Study time"]" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+    }
+    <MudItem xs="12" sm="4">
+        <MudNumericField @bind-Value="Model.Price" Label="@($"{L["Tuition price"]} ($)")" Variant="Variant.Outlined" Margin="Margin.Dense" Min="0" ReadOnly="@(!AllowPriceEdit)" />
+    </MudItem>
+
+    <MudItem xs="12"><MudText Typo="Typo.subtitle1" Color="Color.Primary" Class="mt-2"><b>៤. @L["Payment"]</b></MudText></MudItem>
+    <MudItem xs="12" sm="5" Class="d-flex justify-center">
+        <img src="@_qr" alt="KHQR" style="width:100%;max-width:220px;border-radius:12px;box-shadow:0 2px 10px rgba(0,0,0,.15)" />
+    </MudItem>
+    <MudItem xs="12" sm="7">
+        <MudAlert Severity="Severity.Info" Dense="true" Class="mb-3">@L["Scan the KHQR with any banking app to pay the tuition"]</MudAlert>
+        <MudText Typo="Typo.h6" Class="mb-2">@L["Amount to pay"]: <b class="mud-success-text">@L.Money(Model.Price)</b></MudText>
+        @if (ShowPaymentFields)
+        {
+            <MudNumericField @bind-Value="Model.PaidAmount" Label="@($"{L["Amount paid"]} ($)")" Variant="Variant.Outlined" Margin="Margin.Dense" Min="0" Class="mb-2" />
+            <MudSelect T="PaymentMethod" @bind-Value="Model.PaymentMethod" Label="@L["Method"]" Variant="Variant.Outlined" Margin="Margin.Dense">
+                @foreach (var m in Enum.GetValues<PaymentMethod>()) { <MudSelectItem T="PaymentMethod" Value="@m">@m</MudSelectItem> }
+            </MudSelect>
+        }
     </MudItem>
     <MudItem xs="12"><MudTextField @bind-Value="Model.Note" Label="@L["Note"]" Lines="2" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
 </MudGrid>
+
 @code {
     [Parameter, EditorRequired] public EnrollmentApplication Model { get; set; } = default!;
     [Parameter] public List<SchoolClass> Classes { get; set; } = new();
     [Parameter] public List<Course> Courses { get; set; } = new();
     [Parameter] public bool PhotoError { get; set; }
+    [Parameter] public bool ShowPaymentFields { get; set; }
+    [Parameter] public bool AllowPriceEdit { get; set; }
+
+    private Course? _program;
+    private string? _days, _slot;
+    private string _qr = SettingsService.DefaultPaymentQr;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var qr = await Settings.GetAsync(SettingsService.PaymentQr);
+        if (!string.IsNullOrEmpty(qr)) _qr = qr;
+    }
+
+    protected override void OnParametersSet()
+    {
+        if (Model.CourseId != _program?.Id) _program = Courses.FirstOrDefault(c => c.Id == Model.CourseId);
+    }
+
+    public static IEnumerable<string> Split(string s) => (s ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+    private string CourseName(Course c) => L.IsKhmer && !string.IsNullOrEmpty(c.NameKh) ? c.NameKh : c.Name;
+    private string DaysText(string d) => d switch { "Mon-Fri" => L["Monday - Friday"], "Sat-Sun" => L["Saturday - Sunday"], _ => d };
+
+    private void ProgramChanged(int? id)
+    {
+        Model.CourseId = id;
+        _program = Courses.FirstOrDefault(c => c.Id == id);
+        _days = _program == null ? null : Split(_program.Days).FirstOrDefault();
+        _slot = null;
+        if (_program != null) Model.Price = _program.Price;
+        UpdateStudyTime();
+    }
+
+    private void UpdateStudyTime()
+        => Model.StudyTime = _program == null ? Model.StudyTime : string.Join(" ", new[] { _days, _slot }.Where(x => !string.IsNullOrEmpty(x)));
 }

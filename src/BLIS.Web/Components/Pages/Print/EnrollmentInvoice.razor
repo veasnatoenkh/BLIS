@@ -1,0 +1,18 @@
+@page "/print/enrollment/{Id:int}"
+@attribute [Authorize(Roles = Roles.Admin)]
+@layout PrintLayout
+@inject IDbContextFactory<AppDbContext> DbFactory
+
+<PageTitle>Enrollment invoice</PageTitle>
+@if (_a != null) { <EnrollmentSlip A="_a" StudentCode="@_code" ReceivedBy="@_a.ReviewedBy" /> }
+@code {
+    [Parameter] public int Id { get; set; }
+    private EnrollmentApplication? _a;
+    private string? _code;
+    protected override async Task OnParametersSetAsync()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        _a = await db.Applications.Include(a => a.Course).Include(a => a.DesiredClass).AsNoTracking().FirstOrDefaultAsync(a => a.Id == Id);
+        if (_a?.StudentId != null) _code = await db.Students.Where(s => s.Id == _a.StudentId).Select(s => s.StudentCode).FirstOrDefaultAsync();
+    }
+}

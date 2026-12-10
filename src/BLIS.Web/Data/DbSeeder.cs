@@ -36,7 +36,7 @@ public static class DbSeeder
             db.Settings.AddRange(
                 new AppSetting { Key = SettingsService.SchoolName, Value = "Bright Life International School" },
                 new AppSetting { Key = SettingsService.SchoolNameKh, Value = "សាលាអន្តរជាតិប្រាយឡាយ" },
-                new AppSetting { Key = SettingsService.SchoolAddress, Value = "Phnom Penh, Cambodia" },
+                new AppSetting { Key = SettingsService.SchoolAddress, Value = "ភូមិស្វាយធំ ឃុំអូរដំបង ២ ស្រុកសង្កែ ខេត្តបាត់ដំបង" },
                 new AppSetting { Key = SettingsService.TelegramNotifyEnrollment, Value = "true" },
                 new AppSetting { Key = SettingsService.TelegramNotifyAbsence, Value = "true" },
                 new AppSetting { Key = SettingsService.TelegramNotifyFees, Value = "true" },
@@ -58,7 +58,31 @@ public static class DbSeeder
             await db.SaveChangesAsync();
         }
 
+        // Replace the old placeholder address with the school's real address
+        var addr = await db.Settings.FirstOrDefaultAsync(x => x.Key == SettingsService.SchoolAddress);
+        if (addr?.Value == "Phnom Penh, Cambodia") { addr.Value = "ភូមិស្វាយធំ ឃុំអូរដំបង ២ ស្រុកសង្កែ ខេត្តបាត់ដំបង"; await db.SaveChangesAsync(); }
+
+        await SeedProgramsAsync(db);
+
         if (demo && !await db.Students.AnyAsync()) await SeedDemoAsync(db, users);
+    }
+
+    /// <summary>Default study programs of Bright Life International School (seeded once, editable in Courses).</summary>
+    private static async Task SeedProgramsAsync(AppDbContext db)
+    {
+        const string flag = "Seed.Programs.v1";
+        if (await db.Settings.AnyAsync(s => s.Key == flag)) return;
+        db.Courses.AddRange(
+            new Course { Name = "Full-time English", NameKh = "ថ្នាក់ភាសាអង់គ្លេសពេញម៉ោង", ProgramType = ProgramType.FullTime, IsMonthly = true, Price = 18,
+                Days = "Mon-Fri", TimeSlots = "07:00-11:00, 13:00-16:00", Description = "Monday-Friday, 7-11 AM and 1-4 PM" },
+            new Course { Name = "Chinese (part-time)", NameKh = "ភាសាចិន (ក្រៅម៉ោង)", ProgramType = ProgramType.PartTime, IsMonthly = true, Price = 15,
+                Days = "Mon-Fri, Sat-Sun", TimeSlots = "16:00-17:00, 17:00-18:00" },
+            new Course { Name = "English (part-time)", NameKh = "ភាសាអង់គ្លេស (ក្រៅម៉ោង)", ProgramType = ProgramType.PartTime, IsMonthly = true, Price = 10,
+                Days = "Mon-Fri, Sat-Sun", TimeSlots = "16:00-17:00, 17:00-18:00, 18:00-19:00, 19:00-20:00" },
+            new Course { Name = "Computer (part-time)", NameKh = "កុំព្យូទ័រ (ក្រៅម៉ោង)", ProgramType = ProgramType.PartTime, IsMonthly = true, Price = 12.5m,
+                Days = "Mon-Fri, Sat-Sun", TimeSlots = "16:00-17:00, 17:00-18:00, 18:00-19:00, 19:00-20:00" });
+        db.Settings.Add(new AppSetting { Key = flag, Value = DateTime.Now.ToString("s") });
+        await db.SaveChangesAsync();
     }
 
     private static async Task SeedDemoAsync(AppDbContext db, UserManager<AppUser> users)

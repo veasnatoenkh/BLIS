@@ -19,10 +19,13 @@
                     <MudText Typo="Typo.caption">@c.Name</MudText>
                 </div>
                 <MudCardContent>
-                    <MudText Typo="Typo.body2">⏱ @c.DurationWeeks @L["weeks"] · @c.TotalHours @L["hours"]</MudText>
-                    <MudText Typo="Typo.body2">💵 <b>@L.Money(c.Price)</b></MudText>
+                    <MudChip T="string" Size="Size.Small" Color="@(c.ProgramType == ProgramType.FullTime ? Color.Primary : Color.Secondary)">@L.E(c.ProgramType)</MudChip>
+                    @if (!c.IsMonthly) { <MudText Typo="Typo.body2">⏱ @c.DurationWeeks @L["weeks"] · @c.TotalHours @L["hours"]</MudText> }
+                    <MudText Typo="Typo.body2">💵 <b>@L.Money(c.Price)</b>@(c.IsMonthly ? L["/month"] : "")</MudText>
+                    @if (!string.IsNullOrWhiteSpace(c.Days)) { <MudText Typo="Typo.body2">🗓 @c.Days</MudText> }
+                    @if (!string.IsNullOrWhiteSpace(c.TimeSlots)) { <MudText Typo="Typo.body2">🕒 @c.TimeSlots</MudText> }
                     <MudText Typo="Typo.body2">👩‍🏫 @(c.Teacher?.Display ?? "—")</MudText>
-                    <MudText Typo="Typo.body2">📅 @L.Date(c.StartDate) → @L.Date(c.EndDate)</MudText>
+                    @if (!c.IsMonthly) { <MudText Typo="Typo.body2">📅 @L.Date(c.StartDate) → @L.Date(c.EndDate)</MudText> }
                     <MudText Typo="Typo.body2">👨‍🎓 @c.Enrollments.Count(e => e.Status == EnrollmentStatus.Active) @L["active"] · @c.Enrollments.Count(e => e.Status == EnrollmentStatus.Completed) @L["completed"]</MudText>
                 </MudCardContent>
                 <MudCardActions>
@@ -43,9 +46,17 @@
         <MudGrid Spacing="2">
             <MudItem xs="12" sm="6"><MudTextField @bind-Value="_edit.Name" Label="@($"{L["Name"]} (English) *")" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
             <MudItem xs="12" sm="6"><MudTextField @bind-Value="_edit.NameKh" Label="@L["Khmer name"]" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+            <MudItem xs="6" sm="4">
+                <MudSelect T="ProgramType" @bind-Value="_edit.ProgramType" Label="@L["Program type"]" Variant="Variant.Outlined" Margin="Margin.Dense">
+                    @foreach (var t in Enum.GetValues<ProgramType>()) { <MudSelectItem T="ProgramType" Value="@t">@L.E(t)</MudSelectItem> }
+                </MudSelect>
+            </MudItem>
+            <MudItem xs="6" sm="4"><MudSwitch @bind-Value="_edit.IsMonthly" Label="@L["Monthly fee"]" Color="Color.Primary" /></MudItem>
+            <MudItem xs="12" sm="4"><MudTextField @bind-Value="_edit.Days" Label="@L["Study days"]" HelperText="Mon-Fri, Sat-Sun" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+            <MudItem xs="12"><MudTextField @bind-Value="_edit.TimeSlots" Label="@L["Time slots"]" HelperText="16:00-17:00, 17:00-18:00" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
             <MudItem xs="4"><MudNumericField @bind-Value="_edit.DurationWeeks" Label="@L["Duration (weeks)"]" Variant="Variant.Outlined" Margin="Margin.Dense" Min="0" /></MudItem>
             <MudItem xs="4"><MudNumericField @bind-Value="_edit.TotalHours" Label="@L["Total hours"]" Variant="Variant.Outlined" Margin="Margin.Dense" Min="0" /></MudItem>
-            <MudItem xs="4"><MudNumericField @bind-Value="_edit.Price" Label="@($"{L["Price"]} ($)")" Variant="Variant.Outlined" Margin="Margin.Dense" Min="0" /></MudItem>
+            <MudItem xs="4"><MudNumericField @bind-Value="_edit.Price" Label="@($"{L["Price"]} ($){(_edit.IsMonthly ? L["/month"] : "")}")" Variant="Variant.Outlined" Margin="Margin.Dense" Min="0" /></MudItem>
             <MudItem xs="12" sm="6">
                 <MudSelect T="int?" @bind-Value="_edit.TeacherId" Label="@L["Teacher"]" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true">
                     @foreach (var t in _teachers) { <MudSelectItem T="int?" Value="@t.Id">@t.Display</MudSelectItem> }
@@ -82,10 +93,11 @@
     }
     private void Edit(Course? c)
     {
-        _edit = c == null ? new Course { StartDate = DateTime.Today } : new Course
+        _edit = c == null ? new Course { StartDate = DateTime.Today, IsMonthly = true, ProgramType = ProgramType.PartTime, Days = "Mon-Fri" } : new Course
         {
             Id = c.Id, Name = c.Name, NameKh = c.NameKh, Description = c.Description, DurationWeeks = c.DurationWeeks, TotalHours = c.TotalHours,
-            Price = c.Price, TeacherId = c.TeacherId, StartDate = c.StartDate, EndDate = c.EndDate, IsActive = c.IsActive
+            Price = c.Price, TeacherId = c.TeacherId, StartDate = c.StartDate, EndDate = c.EndDate, IsActive = c.IsActive,
+            IsMonthly = c.IsMonthly, ProgramType = c.ProgramType, Days = c.Days, TimeSlots = c.TimeSlots
         };
         _show = true;
     }

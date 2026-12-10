@@ -1,0 +1,69 @@
+@inject SettingsService Settings
+
+<div class="receipt" style="max-width:800px">
+    <SchoolHeader>
+        <div style="text-align:right">
+            <div class="moul" style="font-size:1rem">វិក្កយបត្រចុះឈ្មោះចូលរៀន</div>
+            <div style="font-weight:700">ENROLLMENT INVOICE</div>
+            @if (!string.IsNullOrEmpty(A.ReceiptNo)) { <div>Nº <b>@A.ReceiptNo</b></div> }
+            <div style="font-size:.85rem">@A.AppliedAt.ToString("dd/MM/yyyy HH:mm")</div>
+        </div>
+    </SchoolHeader>
+
+    <div style="display:flex;gap:16px">
+        <div style="flex:1">
+            <table>
+                @if (!string.IsNullOrEmpty(StudentCode)) { <tr><th style="width:40%">អត្តលេខ / Student ID</th><td><b>@StudentCode</b></td></tr> }
+                <tr><th style="width:40%">ឈ្មោះខ្មែរ / Khmer name</th><td><b>@A.NameKh</b></td></tr>
+                <tr><th>ឈ្មោះឡាតាំង / Latin name</th><td>@A.LastName.ToUpperInvariant() @A.FirstName.ToUpperInvariant()</td></tr>
+                <tr><th>ភេទ / Gender</th><td>@(A.Gender == Gender.Female ? "ស្រី / Female" : "ប្រុស / Male")</td></tr>
+                <tr><th>ថ្ងៃខែឆ្នាំកំណើត / Date of birth</th><td>@A.DateOfBirth?.ToString("dd/MM/yyyy")</td></tr>
+                <tr><th>ទីកន្លែងកំណើត / Place of birth</th><td>@A.PlaceOfBirth</td></tr>
+                <tr><th>អាសយដ្ឋានបច្ចុប្បន្ន / Address</th><td>@A.Address</td></tr>
+                <tr><th>ទូរស័ព្ទ / Phone</th><td>@A.Phone</td></tr>
+                <tr><th>ឪពុក / Father</th><td>@A.FatherName</td></tr>
+                <tr><th>ម្ដាយ / Mother</th><td>@A.MotherName</td></tr>
+                <tr><th>ទូរស័ព្ទអាណាព្យាបាល / Guardian</th><td>@A.ParentPhone @(string.IsNullOrEmpty(A.ParentPhone2) ? "" : " / " + A.ParentPhone2)</td></tr>
+            </table>
+        </div>
+        <div style="width:30mm;text-align:center">
+            @if (!string.IsNullOrEmpty(A.PhotoPath)) { <img src="@A.PhotoPath" style="width:30mm;height:45mm;object-fit:cover;border:1px solid #ccc" alt="" /> }
+            else { <div style="width:30mm;height:45mm;border:1px dashed #999;display:flex;align-items:center;justify-content:center;font-size:.75rem">4x6</div> }
+        </div>
+    </div>
+
+    <table style="margin-top:10px">
+        <tr style="background:#F3F4F6"><th style="width:40%">មុខវិជ្ជា / Program</th><td><b>@(A.Course?.NameKh) @(A.Course == null ? "" : $"({A.Course.Name})")</b></td></tr>
+        @if (A.DesiredClass != null) { <tr><th>ថ្នាក់ / Class</th><td>@A.DesiredClass.Name</td></tr> }
+        <tr><th>ម៉ោងសិក្សា / Study time</th><td>@StudyTimeText</td></tr>
+        <tr><th>តម្លៃសិក្សា / Tuition</th><td>$@A.Price.ToString("#,##0.00")@(A.Course?.IsMonthly == true ? " / ខែ (month)" : "")</td></tr>
+        <tr><th>បានបង់ / Paid</th><td><b>$@A.PaidAmount.ToString("#,##0.00")</b> @(A.PaidAmount > 0 ? $"({A.PaymentMethod})" : "")</td></tr>
+        <tr><th>នៅសល់ / Balance</th><td><b style="color:@(A.Price - A.PaidAmount > 0 ? "#B91C1C" : "#15803D")">$@Math.Max(0, A.Price - A.PaidAmount).ToString("#,##0.00")</b></td></tr>
+    </table>
+
+    <div style="display:flex;gap:16px;align-items:flex-end;margin-top:14px">
+        <div style="text-align:center">
+            <img src="@_qr" style="width:34mm" alt="KHQR" />
+            <div style="font-size:.75rem">ស្កេនដើម្បីបង់ប្រាក់ / Scan to pay (KHQR)</div>
+        </div>
+        <div style="flex:1;display:flex;justify-content:space-around;text-align:center;font-size:.9rem">
+            <div>អាណាព្យាបាល / Guardian<br /><br /><br />______________</div>
+            <div>អ្នកទទួល / Received by<br /><br /><br />______________<br />@ReceivedBy</div>
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public EnrollmentApplication A { get; set; } = default!;
+    [Parameter] public string? StudentCode { get; set; }
+    [Parameter] public string? ReceivedBy { get; set; }
+    private string _qr = SettingsService.DefaultPaymentQr;
+
+    private string StudyTimeText => (A.StudyTime ?? "").Replace("Mon-Fri", "ច័ន្ទ-សុក្រ").Replace("Sat-Sun", "សៅរ៍-អាទិត្យ");
+
+    protected override async Task OnInitializedAsync()
+    {
+        var qr = await Settings.GetAsync(SettingsService.PaymentQr);
+        if (!string.IsNullOrEmpty(qr)) _qr = qr;
+    }
+}

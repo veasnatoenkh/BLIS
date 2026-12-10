@@ -6,6 +6,7 @@
 @inject NotificationService Notify
 @inject ICurrentUser Me
 @inject NavigationManager Nav
+@inject BrowserService Browser
 
 <PageHeader Title="@L["Enrollment"]" Subtitle="@L["Applications are reviewed and approved to become students"]">
     <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Link" Href="/apply" Target="_blank">@L["Public application form"]</MudButton>
@@ -28,7 +29,7 @@
         <MudTd DataLabel="@L["Name"]">@if (!string.IsNullOrEmpty(context.PhotoPath)) { <img src="@context.PhotoPath" style="width:32px;height:48px;object-fit:cover;border-radius:4px;vertical-align:middle;margin-right:8px" alt="" /> }<b>@context.NameKh</b> <span class="mud-text-secondary">@context.LastName @context.FirstName</span></MudTd>
         <MudTd DataLabel="@L["Gender"]">@L.E(context.Gender)</MudTd>
         <MudTd DataLabel="@L["Parent phone"]">@context.ParentPhone @context.Phone</MudTd>
-        <MudTd DataLabel="@L["Class"]">@context.DesiredClass?.Name @context.Course?.Name</MudTd>
+        <MudTd DataLabel="@L["Class"]">@context.DesiredClass?.Name @context.Course?.Name<br /><small class="mud-text-secondary">@context.StudyTime</small></MudTd>
         <MudTd DataLabel="@L["Note"]">@context.Note</MudTd>
         <MudTd>
             @if (context.Status == ApplicationStatus.Pending)
@@ -39,20 +40,22 @@
             else if (context.StudentId != null)
             {
                 <MudButton Size="Size.Small" Href="@($"/students/{context.StudentId}")">@L["View student"]</MudButton>
+                <MudButton Size="Size.Small" StartIcon="@Icons.Material.Filled.Print" Href="@($"/print/enrollment/{context.Id}")" Target="_blank">@L["Invoice"]</MudButton>
             }
         </MudTd>
     </RowTemplate>
     <NoRecordsContent><MudText Class="pa-4">@L["No records"]</MudText></NoRecordsContent>
 </MudTable>
 
-<MudDialog @bind-Visible="_showNew">
+<MudDialog @bind-Visible="_showNew" Options="_wide">
     <TitleContent><MudText Typo="Typo.h6">@L["New application"]</MudText></TitleContent>
     <DialogContent>
-        <ApplicationForm Model="_new" Classes="_classes" Courses="_coursesList" PhotoError="@_photoError" />
+        <ApplicationForm Model="_new" Classes="_classes" Courses="_coursesList" PhotoError="@_photoError" ShowPaymentFields="true" AllowPriceEdit="true" />
     </DialogContent>
     <DialogActions>
         <MudButton OnClick="@(() => _showNew = false)">@L["Cancel"]</MudButton>
-        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveNew">@L["Save"]</MudButton>
+        <MudButton Variant="Variant.Outlined" Color="Color.Primary" OnClick="SaveNew">@L["Save as pending"]</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Success" StartIcon="@Icons.Material.Filled.Print" OnClick="SaveEnrollPrint">@L["Enroll & print invoice"]</MudButton>
     </DialogActions>
 </MudDialog>
 
@@ -67,10 +70,21 @@
             @foreach (var c in _coursesList) { <MudSelectItem T="int?" Value="@c.Id">@c.Name (@L.Money(c.Price))</MudSelectItem> }
         </MudSelect>
         <MudCheckBox @bind-Value="_createFee" Label="@L["Create course fee automatically"]" Color="Color.Primary" />
+        @if (_createFee)
+        {
+            <MudGrid Spacing="2">
+                <MudItem xs="6"><MudNumericField T="decimal" @bind-Value="_price" Label="@L["Tuition price"]" Adornment="Adornment.Start" AdornmentText="$" Variant="Variant.Outlined" Margin="Margin.Dense" Min="0" /></MudItem>
+                <MudItem xs="6"><MudNumericField T="decimal" @bind-Value="_paid" Label="@L["Amount paid"]" Adornment="Adornment.Start" AdornmentText="$" Variant="Variant.Outlined" Margin="Margin.Dense" Min="0" /></MudItem>
+                <MudItem xs="12"><MudSelect T="PaymentMethod" @bind-Value="_method" Label="@L["Method"]" Variant="Variant.Outlined" Margin="Margin.Dense">
+                    @foreach (var m in Enum.GetValues<PaymentMethod>()) { <MudSelectItem T="PaymentMethod" Value="@m">@m</MudSelectItem> }
+                </MudSelect></MudItem>
+            </MudGrid>
+        }
     </DialogContent>
     <DialogActions>
         <MudButton OnClick="@(() => _showApprove = false)">@L["Cancel"]</MudButton>
         <MudButton Variant="Variant.Filled" Color="Color.Success" OnClick="Approve">@L["Approve"]</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Print" OnClick="ApprovePrint">@L["Approve & print invoice"]</MudButton>
     </DialogActions>
 </MudDialog>
 
@@ -102,12 +116,23 @@
         _counts = await db.Applications.GroupBy(a => a.Status).ToDictionaryAsync(g => g.Key, g => g.Count());
     }
 
+    private readonly DialogOptions _wide = new() { MaxWidth = MaxWidth.Medium, FullWidth = true };
+    private decimal _price, _paid;
+    private PaymentMethod _method = PaymentMethod.ACLEDA;
+
     private void New() { _new = new EnrollmentApplication(); _photoError = false; _showNew = true; }
+
+    private bool ValidateNew()
+    {
+        _photoError = string.IsNullOrEmpty(_new.PhotoPath);
+        if (Public.Apply.IsIncomplete(_new)) { Snackbar.Add($"{L["Please fill in the required fields"]} ({L["name, phone and 4x6 photo"]})", Severity.Warning); return false; }
+        if (_new.Price <= 0) _new.Price = _coursesList.FirstOrDefault(c => c.Id == _new.CourseId)?.Price ?? 0;
+        return true;
+    }
 
     private async Task SaveNew()
     {
-        _photoError = string.IsNullOrEmpty(_new.PhotoPath);
-        if (string.IsNullOrWhiteSpace(_new.FirstName) || string.IsNullOrWhiteSpace(_new.LastName) || _photoError) { Snackbar.Add($"{L["Please fill in the required fields"]} ({L["name, phone and 4x6 photo"]})", Severity.Warning); return; }
+        if (!ValidateNew()) return;
         await using var db = await DbFactory.CreateDbContextAsync();
         db.Applications.Add(_new);
         await db.SaveChangesAsync();
@@ -117,50 +142,100 @@
         await Load();
     }
 
+    /// <summary>Saves the application, enrolls the student at once, records the payment and opens the one-page invoice.</summary>
+    private async Task SaveEnrollPrint()
+    {
+        if (!ValidateNew()) return;
+        int appId;
+        await using (var db = await DbFactory.CreateDbContextAsync())
+        {
+            db.Applications.Add(_new);
+            await db.SaveChangesAsync();
+            appId = _new.Id;
+        }
+        var code = await Numbers.NextStudentCodeAsync();
+        var s = await Enroll(appId, code, _new.DesiredClassId, _new.CourseId, true, _new.Price, _new.PaidAmount, _new.PaymentMethod);
+        if (s == null) return;
+        _showNew = false;
+        Snackbar.Add($"{L["Approved"]}: {s.StudentCode}", Severity.Success);
+        await Browser.OpenAsync($"/print/enrollment/{appId}");
+        await Load();
+    }
+
     private async Task OpenApprove(EnrollmentApplication a)
     {
         _approve = a;
         _code = await Numbers.NextStudentCodeAsync();
         _classId = a.DesiredClassId;
         _courseId = a.CourseId;
+        _price = a.Price > 0 ? a.Price : _coursesList.FirstOrDefault(c => c.Id == a.CourseId)?.Price ?? 0;
+        _paid = a.PaidAmount;
+        _method = a.PaymentMethod;
         _showApprove = true;
     }
 
-    private async Task Approve()
+    private Task Approve() => DoApprove(false);
+    private Task ApprovePrint() => DoApprove(true);
+
+    private async Task DoApprove(bool print)
     {
         if (_approve == null) return;
+        var s = await Enroll(_approve.Id, _code, _classId, _courseId, _createFee, _price, _paid, _method);
+        if (s == null) return;
+        _showApprove = false;
+        Snackbar.Add($"{L["Approved"]}: {s.StudentCode}", Severity.Success);
+        if (print) await Browser.OpenAsync($"/print/enrollment/{_approve.Id}");
+        await Load();
+    }
+
+    /// <summary>Creates the student from an application, with course enrollment, tuition fee and first payment.</summary>
+    private async Task<Student?> Enroll(int appId, string code, int? classId, int? courseId, bool createFee, decimal price, decimal paid, PaymentMethod method)
+    {
         await using var db = await DbFactory.CreateDbContextAsync();
-        if (await db.Students.AnyAsync(s => s.StudentCode == _code)) { Snackbar.Add(L["Student code already exists"], Severity.Warning); return; }
-        var a = await db.Applications.FindAsync(_approve.Id);
-        if (a == null) return;
+        if (await db.Students.AnyAsync(s => s.StudentCode == code)) { Snackbar.Add(L["Student code already exists"], Severity.Warning); return null; }
+        var a = await db.Applications.FindAsync(appId);
+        if (a == null) return null;
         var s = new Student
         {
-            StudentCode = _code, FirstName = a.FirstName, LastName = a.LastName, NameKh = a.NameKh, Gender = a.Gender,
-            DateOfBirth = a.DateOfBirth, Phone = a.Phone, ParentName = a.ParentName, ParentPhone = a.ParentPhone,
-            Address = a.Address, ClassId = _classId, EnrolledDate = DateTime.Today, PhotoPath = a.PhotoPath
+            StudentCode = code, FirstName = a.FirstName, LastName = a.LastName, NameKh = a.NameKh, Gender = a.Gender,
+            DateOfBirth = a.DateOfBirth, PlaceOfBirth = a.PlaceOfBirth, Phone = a.Phone,
+            FatherName = a.FatherName, MotherName = a.MotherName,
+            ParentName = !string.IsNullOrWhiteSpace(a.FatherName) ? a.FatherName : (!string.IsNullOrWhiteSpace(a.MotherName) ? a.MotherName : a.ParentName),
+            ParentPhone = a.ParentPhone, ParentPhone2 = a.ParentPhone2, StudyTime = a.StudyTime,
+            Address = a.Address, ClassId = classId, EnrolledDate = DateTime.Today, PhotoPath = a.PhotoPath
         };
         db.Students.Add(s);
-        if (_courseId != null)
+        Course? course = courseId != null ? await db.Courses.FindAsync(courseId) : null;
+        if (course != null) db.CourseEnrollments.Add(new CourseEnrollment { Student = s, CourseId = course.Id });
+        if (createFee && price > 0)
         {
-            var course = await db.Courses.FindAsync(_courseId);
-            db.CourseEnrollments.Add(new CourseEnrollment { Student = s, CourseId = _courseId.Value });
-            if (_createFee && course != null && course.Price > 0)
-                db.Fees.Add(new Fee { Student = s, CourseId = course.Id, Description = $"{L["Course"]}: {course.Name}", Amount = course.Price, DueDate = DateTime.Today.AddDays(7) });
+            var desc = course != null ? $"{L["Course"]}: {course.Name}" + (course.IsMonthly ? $" ({DateTime.Today:MM/yyyy})" : "") : L["Tuition price"];
+            var fee = new Fee { Student = s, CourseId = course?.Id, Description = desc, Amount = price, DueDate = DateTime.Today.AddDays(7) };
+            db.Fees.Add(fee);
+            if (paid > 0)
+            {
+                var rc = await Numbers.NextReceiptNoAsync(db);
+                db.Payments.Add(new Payment { Fee = fee, Amount = Math.Min(paid, price), Method = method, ReceivedBy = Me.UserName, ReceiptNo = rc, Note = "Enrollment" });
+                a.ReceiptNo = rc;
+            }
         }
-        if (_classId != null)
+        if (classId != null)
         {
             var year = await db.AcademicYears.FirstOrDefaultAsync(y => y.IsCurrent);
-            db.StudentClassHistories.Add(new StudentClassHistory { Student = s, ToClassId = _classId, AcademicYearId = year?.Id, Result = PromotionResult.Promoted, Note = "Enrollment" });
+            db.StudentClassHistories.Add(new StudentClassHistory { Student = s, ToClassId = classId, AcademicYearId = year?.Id, Result = PromotionResult.Promoted, Note = "Enrollment" });
         }
         await db.SaveChangesAsync();
         a.Status = ApplicationStatus.Approved;
         a.StudentId = s.Id;
+        a.Price = price;
+        a.PaidAmount = paid > 0 ? Math.Min(paid, price) : 0;
+        a.PaymentMethod = method;
+        a.DesiredClassId = classId;
+        a.CourseId = courseId;
         a.ReviewedAt = DateTime.Now;
         a.ReviewedBy = Me.UserName;
         await db.SaveChangesAsync();
-        _showApprove = false;
-        Snackbar.Add($"{L["Approved"]}: {s.StudentCode}", Severity.Success);
-        await Load();
+        return s;
     }
 
     private async Task Reject(EnrollmentApplication app)

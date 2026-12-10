@@ -62,6 +62,7 @@ builder.Services.AddScoped<SettingsService>();
 builder.Services.AddScoped<BrowserService>();
 builder.Services.AddScoped<NumberService>();
 builder.Services.AddScoped<ExcelService>();
+builder.Services.AddScoped<AttendanceSheetService>();
 builder.Services.AddScoped<TelegramService>();
 builder.Services.AddScoped<GoogleDriveService>();
 builder.Services.AddScoped<DriveExportService>();
