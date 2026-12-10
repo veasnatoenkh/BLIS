@@ -1,0 +1,138 @@
+@page "/exams"
+@inject IDbContextFactory<AppDbContext> DbFactory
+@inject ISnackbar Snackbar
+@inject IDialogService Dialogs
+@inject ExcelService Excel
+@inject BrowserService Browser
+
+<PageHeader Title="@L["Exams & grades"]">
+    <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="@(() => Edit(null))">@L["Add exam"]</MudButton>
+    <AuthorizeView Roles="@Roles.Admin">
+        <MudButton Variant="Variant.Outlined" Color="Color.Success" StartIcon="@Icons.Material.Filled.Download" OnClick="Export">Excel</MudButton>
+    </AuthorizeView>
+</PageHeader>
+
+<MudPaper Class="pa-3 mb-3 card" Elevation="1">
+    <MudGrid Spacing="2">
+        <MudItem xs="12" sm="4">
+            <MudSelect T="int?" @bind-Value="_semFilter" Label="@L["Semester"]" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true">
+                @foreach (var s in _semesters) { <MudSelectItem T="int?" Value="@s.Id">@s.AcademicYear?.Name - @s.Name</MudSelectItem> }
+            </MudSelect>
+        </MudItem>
+        <MudItem xs="12" sm="4">
+            <MudSelect T="int?" @bind-Value="_classFilter" Label="@L["Class"]" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true">
+                @foreach (var c in _classes) { <MudSelectItem T="int?" Value="@c.Id">@c.Name</MudSelectItem> }
+            </MudSelect>
+        </MudItem>
+    </MudGrid>
+</MudPaper>
+
+<MudTable Items="Filtered" Hover="true" Dense="true" Elevation="1" Breakpoint="Breakpoint.Sm">
+    <HeaderContent>
+        <MudTh>@L["Date"]</MudTh><MudTh>@L["Exam"]</MudTh><MudTh>@L["Class"] / @L["Course"]</MudTh><MudTh>@L["Subject"]</MudTh>
+        <MudTh>@L["Semester"]</MudTh><MudTh>@L["Max score"]</MudTh><MudTh>@L["Graded"]</MudTh><MudTh>@L["Average"]</MudTh><MudTh></MudTh>
+    </HeaderContent>
+    <RowTemplate>
+        <MudTd DataLabel="@L["Date"]">@L.Date(context.Date)</MudTd>
+        <MudTd DataLabel="@L["Exam"]"><b>@context.Name</b></MudTd>
+        <MudTd DataLabel="@L["Class"]">@(context.Class?.Name ?? context.Course?.Name)</MudTd>
+        <MudTd DataLabel="@L["Subject"]">@context.Subject?.Name</MudTd>
+        <MudTd DataLabel="@L["Semester"]">@context.Semester?.Name</MudTd>
+        <MudTd DataLabel="@L["Max score"]">@context.MaxScore</MudTd>
+        <MudTd DataLabel="@L["Graded"]">@context.Grades.Count(g => g.Score != null)</MudTd>
+        <MudTd DataLabel="@L["Average"]">@(context.Grades.Any(g => g.Score != null) ? context.Grades.Where(g => g.Score != null).Average(g => g.Score!.Value).ToString("0.0") : "—")</MudTd>
+        <MudTd>
+            <MudButton Size="Size.Small" Variant="Variant.Filled" Color="Color.Primary" Href="@($"/exams/{context.Id}")">@L["Enter scores"]</MudButton>
+            <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" OnClick="@(() => Edit(context))" />
+            <AuthorizeView Roles="@Roles.Admin" Context="auth">
+                <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" Color="Color.Error" OnClick="@(() => Delete(context))" />
+            </AuthorizeView>
+        </MudTd>
+    </RowTemplate>
+    <PagerContent><MudTablePager RowsPerPageString="@L["Rows per page"]" /></PagerContent>
+</MudTable>
+
+<MudDialog @bind-Visible="_show" Options="new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true }">
+    <TitleContent><MudText Typo="Typo.h6">@L["Exam"]</MudText></TitleContent>
+    <DialogContent>
+        <MudTextField @bind-Value="_edit.Name" Label="@L["Exam name (e.g. Midterm, Final, Monthly)"]" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-2" />
+        <MudSelect T="int?" @bind-Value="_edit.SemesterId" Label="@L["Semester"]" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true" Class="mb-2">
+            @foreach (var s in _semesters) { <MudSelectItem T="int?" Value="@s.Id">@s.AcademicYear?.Name - @s.Name</MudSelectItem> }
+        </MudSelect>
+        <MudSelect T="int?" @bind-Value="_edit.ClassId" Label="@L["Class"]" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true" Class="mb-2">
+            @foreach (var c in _classes) { <MudSelectItem T="int?" Value="@c.Id">@c.Name</MudSelectItem> }
+        </MudSelect>
+        <MudSelect T="int?" @bind-Value="_edit.CourseId" Label="@L["Course"]" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true" Class="mb-2">
+            @foreach (var c in _courses) { <MudSelectItem T="int?" Value="@c.Id">@c.Name</MudSelectItem> }
+        </MudSelect>
+        <MudSelect T="int?" @bind-Value="_edit.SubjectId" Label="@L["Subject"]" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true" Class="mb-2">
+            @foreach (var s in _subjects) { <MudSelectItem T="int?" Value="@s.Id">@s.Name @s.NameKh</MudSelectItem> }
+        </MudSelect>
+        <div class="d-flex gap-2">
+            <MudDatePicker Date="_edit.Date" DateChanged="@(d => _edit.Date = d ?? DateTime.Today)" Label="@L["Date"]" DateFormat="dd/MM/yyyy" Variant="Variant.Outlined" Margin="Margin.Dense" />
+            <MudNumericField @bind-Value="_edit.MaxScore" Label="@L["Max score"]" Variant="Variant.Outlined" Margin="Margin.Dense" Min="1" />
+        </div>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="@(() => _show = false)">@L["Cancel"]</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="Save">@L["Save"]</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    private List<Exam> _list = new();
+    private List<Semester> _semesters = new();
+    private List<SchoolClass> _classes = new();
+    private List<Course> _courses = new();
+    private List<Subject> _subjects = new();
+    private int? _semFilter, _classFilter;
+    private Exam _edit = new();
+    private bool _show;
+
+    private IEnumerable<Exam> Filtered => _list.Where(e => (_semFilter == null || e.SemesterId == _semFilter) && (_classFilter == null || e.ClassId == _classFilter));
+
+    protected override async Task OnInitializedAsync()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        _semesters = await db.Semesters.Include(s => s.AcademicYear).OrderByDescending(s => s.StartDate).ToListAsync();
+        _classes = await db.Classes.OrderBy(c => c.Name).ToListAsync();
+        _courses = await db.Courses.Where(c => c.IsActive).OrderBy(c => c.Name).ToListAsync();
+        _subjects = await db.Subjects.OrderBy(s => s.Name).ToListAsync();
+        await Load();
+    }
+
+    private async Task Load()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        _list = await db.Exams.Include(e => e.Class).Include(e => e.Course).Include(e => e.Subject).Include(e => e.Semester).Include(e => e.Grades)
+            .AsNoTracking().OrderByDescending(e => e.Date).ToListAsync();
+    }
+
+    private void Edit(Exam? e)
+    {
+        var today = DateTime.Today;
+        _edit = e == null
+            ? new Exam { Name = "Midterm", ClassId = _classFilter, SemesterId = _semFilter ?? _semesters.FirstOrDefault(s => s.StartDate <= today && s.EndDate >= today)?.Id }
+            : new Exam { Id = e.Id, Name = e.Name, SemesterId = e.SemesterId, ClassId = e.ClassId, CourseId = e.CourseId, SubjectId = e.SubjectId, Date = e.Date, MaxScore = e.MaxScore };
+        _show = true;
+    }
+
+    private async Task Save()
+    {
+        if (string.IsNullOrWhiteSpace(_edit.Name) || (_edit.ClassId == null && _edit.CourseId == null)) { Snackbar.Add(L["Please choose a class or course"], Severity.Warning); return; }
+        await using var db = await DbFactory.CreateDbContextAsync();
+        if (_edit.Id == 0) db.Exams.Add(_edit); else db.Exams.Update(_edit);
+        await db.SaveChangesAsync(); _show = false; Snackbar.Add(L["Saved"], Severity.Success); await Load();
+    }
+
+    private async Task Delete(Exam e)
+    {
+        if (await Dialogs.ShowMessageBox(L["Delete"], $"{L["Delete"]} {e.Name}? ({L["All scores will be deleted"]})", yesText: L["Delete"], cancelText: L["Cancel"]) != true) return;
+        await using var db = await DbFactory.CreateDbContextAsync();
+        db.Exams.Remove((await db.Exams.FindAsync(e.Id))!);
+        await db.SaveChangesAsync();
+        await Load();
+    }
+
+    private async Task Export() => await Browser.DownloadAsync($"BLIS_grades_{DateTime.Now:yyyyMMdd}.xlsx", await Excel.ExportAsync("grades"), ExcelService.Mime);
+}

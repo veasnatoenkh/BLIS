@@ -1,0 +1,79 @@
+html, body { font-family: 'Kantumruy Pro', 'Segoe UI', Roboto, sans-serif; }
+.moul { font-family: 'Moul', 'Kantumruy Pro', serif; }
+
+/* ---------- Drawer ---------- */
+.blis-drawer .mud-navmenu .mud-nav-link { border-radius: 8px; margin: 1px 0; }
+.blis-drawer .mud-nav-link.active { background: rgba(96,165,250,.18) !important; color: #fff !important; }
+.blis-drawer .mud-nav-link.active .mud-nav-link-icon { color: #60A5FA !important; }
+.blis-brand { display: flex; align-items: center; gap: 12px; padding: 18px 18px 10px; }
+.blis-brand-logo { font-size: 30px; background: linear-gradient(135deg,#3B82F6,#8B5CF6); border-radius: 12px; width: 46px; height: 46px; display: flex; align-items: center; justify-content: center; }
+.blis-brand-name { color: #fff; font-weight: 700; font-size: 1.25rem; letter-spacing: 1px; }
+.blis-brand-sub { color: #94A3B8; font-size: .78rem; }
+.nav-section { display: block; color: #64748B !important; padding: 14px 12px 2px; letter-spacing: .5px; font-size: .72rem !important; }
+.blis-appbar { border-bottom: 1px solid var(--mud-palette-lines-default); }
+
+/* ---------- Page ---------- */
+.page-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 18px; }
+.page-header h1 { font-size: 1.5rem; font-weight: 700; margin: 0; }
+.page-header .sub { color: var(--mud-palette-text-secondary); font-size: .9rem; }
+.stat-card { position: relative; overflow: hidden; border-radius: 16px !important; padding: 18px 20px; color: #fff; min-height: 118px; }
+.stat-card .stat-value { font-size: 1.9rem; font-weight: 700; line-height: 1.2; }
+.stat-card .stat-label { opacity: .9; font-size: .95rem; }
+.stat-card .stat-icon { position: absolute; right: 12px; top: 12px; opacity: .25; font-size: 64px !important; width: 64px; height: 64px; }
+.grad-blue { background: linear-gradient(135deg,#2563EB,#1E40AF); }
+.grad-green { background: linear-gradient(135deg,#16A34A,#15803D); }
+.grad-orange { background: linear-gradient(135deg,#F59E0B,#EA580C); }
+.grad-purple { background: linear-gradient(135deg,#8B5CF6,#6D28D9); }
+.grad-pink { background: linear-gradient(135deg,#EC4899,#BE185D); }
+.grad-teal { background: linear-gradient(135deg,#14B8A6,#0F766E); }
+.card { border-radius: 14px !important; }
+.mud-table { border-radius: 14px !important; }
+.att-btn { min-width: 0 !important; padding: 4px 10px !important; }
+
+/* ---------- Login / public ---------- */
+.login-bg, .public-bg { min-height: 100vh; background: linear-gradient(135deg,#1E3A8A 0%,#312E81 50%,#0F172A 100%); }
+.login-bg { display: flex; align-items: center; justify-content: center; padding: 20px; }
+.login-card { background: #fff; width: 100%; max-width: 400px; border-radius: 20px; padding: 32px 28px; box-shadow: 0 25px 50px rgba(0,0,0,.35); text-align: center; }
+.login-logo { font-size: 46px; }
+.login-card h1 { margin: 4px 0; color: #1E3A8A; letter-spacing: 2px; }
+.login-sub { color: #6B7280; margin-top: 0; }
+.login-card form { text-align: left; display: flex; flex-direction: column; gap: 6px; margin-top: 16px; }
+.login-card label { font-size: .88rem; color: #374151; font-weight: 500; }
+.login-card input { padding: 11px 12px; border: 1px solid #D1D5DB; border-radius: 10px; font-size: 1rem; font-family: inherit; margin-bottom: 8px; }
+.login-card input:focus { outline: 2px solid #3B82F6; border-color: transparent; }
+.login-card button { margin-top: 8px; padding: 12px; background: linear-gradient(135deg,#2563EB,#4F46E5); color: #fff; border: 0; border-radius: 10px; font-size: 1rem; font-weight: 600; cursor: pointer; font-family: inherit; }
+.login-error { background: #FEE2E2; color: #B91C1C; border-radius: 10px; padding: 10px; font-size: .9rem; margin-top: 10px; }
+.login-link { display: block; margin-top: 18px; color: #2563EB; text-decoration: none; font-size: .9rem; }
+
+/* ---------- Print ---------- */
+.print-page { background: #fff; color: #111; }
+.print-toolbar { display: flex; gap: 8px; margin-bottom: 16px; }
+.receipt { max-width: 720px; margin: 0 auto; border: 1px solid #ddd; padding: 28px; border-radius: 8px; background: #fff; color: #111; }
+.receipt table { width: 100%; border-collapse: collapse; margin-top: 12px; }
+.receipt th, .receipt td { border: 1px solid #ccc; padding: 8px; text-align: left; }
+.id-grid { display: flex; flex-wrap: wrap; gap: 14px; justify-content: center; }
+.id-card { width: 85.6mm; height: 54mm; border-radius: 10px; overflow: hidden; background: linear-gradient(135deg,#1E3A8A,#3B82F6); color: #fff; display: flex; flex-direction: column; box-shadow: 0 2px 8px rgba(0,0,0,.2); page-break-inside: avoid; }
+.id-card-head { padding: 5px 10px; background: rgba(0,0,0,.2); font-size: 11px; font-weight: 600; display: flex; justify-content: space-between; }
+.id-card-body { display: flex; gap: 8px; padding: 8px 10px; flex: 1; align-items: center; }
+.id-photo { width: 22mm; height: 27mm; border-radius: 6px; background: #fff; object-fit: cover; color: #1E3A8A; display: flex; align-items: center; justify-content: center; font-size: 26px; }
+.id-info { flex: 1; font-size: 10.5px; line-height: 1.5; }
+.id-info .nm { font-size: 13px; font-weight: 700; }
+.id-qr { width: 21mm; height: 21mm; background: #fff; border-radius: 4px; padding: 2px; }
+.certificate { width: 297mm; max-width: 100%; aspect-ratio: 297/210; margin: 0 auto; background: #FFFDF5; color: #1F2937; border: 14px double #B8860B; padding: 30px 50px; text-align: center; display: flex; flex-direction: column; justify-content: center; position: relative; }
+.certificate h1 { font-family: 'Moul', serif; color: #8B6508; font-size: 2.2rem; margin: 6px 0; }
+.certificate .name { font-size: 2rem; font-weight: 700; color: #1E3A8A; border-bottom: 2px solid #B8860B; display: inline-block; padding: 0 30px; margin: 10px auto; }
+.certificate .sig { display: flex; justify-content: space-between; margin-top: 40px; padding: 0 40px; }
+.certificate .sig div { border-top: 1px solid #555; padding-top: 6px; min-width: 180px; }
+.report-table { width: 100%; border-collapse: collapse; }
+.report-table th, .report-table td { border: 1px solid #ccc; padding: 6px 8px; }
+
+@media print {
+    .mud-appbar, .mud-drawer, .print-toolbar, .no-print, .mud-snackbar-provider { display: none !important; }
+    .mud-main-content { padding: 0 !important; margin: 0 !important; }
+    .mud-container { max-width: none !important; padding: 0 !important; }
+    body, .mud-layout, .mud-main-content { background: #fff !important; }
+    .id-card, .certificate, .grad-blue { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    .receipt { border: 0; }
+    @page { margin: 10mm; }
+}
+@media print and (orientation: landscape) { .certificate { height: 180mm; } }

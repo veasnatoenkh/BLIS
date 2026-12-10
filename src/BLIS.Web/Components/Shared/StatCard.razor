@@ -1,0 +1,13 @@
+<MudPaper Elevation="2" Class="@($"stat-card {Css}")">
+    <MudIcon Icon="@Icon" Class="stat-icon" />
+    <div class="stat-label">@Label</div>
+    <div class="stat-value">@Value</div>
+    @if (!string.IsNullOrEmpty(Hint)) { <div style="font-size:.8rem;opacity:.85">@Hint</div> }
+</MudPaper>
+@code {
+    [Parameter] public string Label { get; set; } = "";
+    [Parameter] public string Value { get; set; } = "";
+    [Parameter] public string? Hint { get; set; }
+    [Parameter] public string Icon { get; set; } = Icons.Material.Filled.Info;
+    [Parameter] public string Css { get; set; } = "grad-blue";
+}

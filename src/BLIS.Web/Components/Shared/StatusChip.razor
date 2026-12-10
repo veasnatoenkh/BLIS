@@ -1,0 +1,5 @@
+<MudChip T="string" Size="Size.Small" Color="@Color" Variant="Variant.Filled" Class="ma-0">@Text</MudChip>
+@code {
+    [Parameter] public string Text { get; set; } = "";
+    [Parameter] public Color Color { get; set; } = Color.Default;
+}

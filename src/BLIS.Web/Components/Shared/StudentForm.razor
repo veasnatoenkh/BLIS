@@ -1,0 +1,31 @@
+<MudGrid Spacing="2">
+    <MudItem xs="12" sm="4"><MudTextField @bind-Value="Model.StudentCode" Label="@L["Code"]" Required="true" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+    <MudItem xs="12" sm="4"><MudTextField @bind-Value="Model.LastName" Label="@L["Last name"]" Required="true" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+    <MudItem xs="12" sm="4"><MudTextField @bind-Value="Model.FirstName" Label="@L["First name"]" Required="true" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+    <MudItem xs="12" sm="6"><MudTextField @bind-Value="Model.NameKh" Label="@L["Khmer name"]" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+    <MudItem xs="6" sm="3">
+        <MudSelect T="Gender" @bind-Value="Model.Gender" Label="@L["Gender"]" Variant="Variant.Outlined" Margin="Margin.Dense">
+            <MudSelectItem T="Gender" Value="Gender.Male">@L["Male"]</MudSelectItem>
+            <MudSelectItem T="Gender" Value="Gender.Female">@L["Female"]</MudSelectItem>
+        </MudSelect>
+    </MudItem>
+    <MudItem xs="6" sm="3"><MudDatePicker @bind-Date="Model.DateOfBirth" Label="@L["Date of birth"]" DateFormat="dd/MM/yyyy" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+    <MudItem xs="12" sm="4">
+        <MudSelect T="int?" @bind-Value="Model.ClassId" Label="@L["Class"]" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true">
+            @foreach (var c in Classes) { <MudSelectItem T="int?" Value="@c.Id">@c.Name</MudSelectItem> }
+        </MudSelect>
+    </MudItem>
+    <MudItem xs="6" sm="4">
+        <MudSelect T="StudentStatus" @bind-Value="Model.Status" Label="@L["Status"]" Variant="Variant.Outlined" Margin="Margin.Dense">
+            @foreach (var s in Enum.GetValues<StudentStatus>()) { <MudSelectItem T="StudentStatus" Value="@s">@L.E(s)</MudSelectItem> }
+        </MudSelect>
+    </MudItem>
+    <MudItem xs="6" sm="4"><MudTextField @bind-Value="Model.Phone" Label="@L["Phone"]" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+    <MudItem xs="12" sm="6"><MudTextField @bind-Value="Model.ParentName" Label="@L["Parent / guardian"]" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+    <MudItem xs="12" sm="6"><MudTextField @bind-Value="Model.ParentPhone" Label="@L["Parent phone"]" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+    <MudItem xs="12"><MudTextField @bind-Value="Model.Address" Label="@L["Address"]" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+</MudGrid>
+@code {
+    [Parameter, EditorRequired] public Student Model { get; set; } = default!;
+    [Parameter] public List<SchoolClass> Classes { get; set; } = new();
+}

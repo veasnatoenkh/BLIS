@@ -1,0 +1,109 @@
+@page "/promotion"
+@attribute [Authorize(Roles = Roles.Admin)]
+@inject IDbContextFactory<AppDbContext> DbFactory
+@inject ISnackbar Snackbar
+@inject IDialogService Dialogs
+
+<PageHeader Title="@L["Promotion"]" Subtitle="@L["Move students to the next class at the end of the year. History is kept."]" />
+
+<MudPaper Class="pa-3 mb-3 card" Elevation="1">
+    <MudGrid Spacing="2">
+        <MudItem xs="12" sm="4">
+            <MudSelect T="int?" Value="_fromId" ValueChanged="@(async v => { _fromId = v; await Load(); })" Label="@L["From class"]" Variant="Variant.Outlined" Margin="Margin.Dense">
+                @foreach (var c in _classes) { <MudSelectItem T="int?" Value="@c.Id">@c.Name</MudSelectItem> }
+            </MudSelect>
+        </MudItem>
+        <MudItem xs="12" sm="4">
+            <MudSelect T="int?" @bind-Value="_toId" Label="@L["To class (promoted)"]" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true">
+                @foreach (var c in _classes) { <MudSelectItem T="int?" Value="@c.Id">@c.Name (@c.AcademicYear?.Name)</MudSelectItem> }
+            </MudSelect>
+        </MudItem>
+        <MudItem xs="12" sm="4">
+            <MudSelect T="int?" @bind-Value="_yearId" Label="@L["Academic year (finished)"]" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true">
+                @foreach (var y in _years) { <MudSelectItem T="int?" Value="@y.Id">@y.Name</MudSelectItem> }
+            </MudSelect>
+        </MudItem>
+    </MudGrid>
+</MudPaper>
+
+@if (_rows.Count > 0)
+{
+    <MudPaper Class="pa-3 mb-3 card d-flex flex-wrap gap-2 align-center" Elevation="1">
+        <MudButton Size="Size.Small" Variant="Variant.Outlined" OnClick="@(() => SetAll(PromotionResult.Promoted))">@L["All promoted"]</MudButton>
+        <MudButton Size="Size.Small" Variant="Variant.Outlined" OnClick="@(() => SetAll(PromotionResult.Graduated))">@L["All graduated"]</MudButton>
+        <MudSpacer />
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.TrendingUp" OnClick="Apply">@L["Apply promotion"]</MudButton>
+    </MudPaper>
+    <MudTable Items="_rows" Dense="true" Hover="true" Elevation="1" Breakpoint="Breakpoint.None">
+        <HeaderContent><MudTh>@L["Student"]</MudTh><MudTh>@L["Average score"]</MudTh><MudTh>@L["Absent"]</MudTh><MudTh>@L["Result"]</MudTh></HeaderContent>
+        <RowTemplate>
+            <MudTd><b>@context.Student.NameKh</b><div class="mud-text-secondary" style="font-size:.8rem">@context.Student.StudentCode · @context.Student.FullName</div></MudTd>
+            <MudTd>@(context.Average?.ToString("0.0") ?? "—")</MudTd>
+            <MudTd>@context.Absent</MudTd>
+            <MudTd>
+                <div class="d-flex gap-1 flex-wrap">
+                    @foreach (var r in Enum.GetValues<PromotionResult>())
+                    {
+                        var res = r;
+                        <MudButton Size="Size.Small" Class="att-btn" Color="@(res == PromotionResult.Promoted ? Color.Success : res == PromotionResult.Repeated ? Color.Warning : Color.Primary)"
+                                   Variant="@(context.Result == res ? Variant.Filled : Variant.Outlined)" OnClick="@(() => context.Result = res)">@L.E(res)</MudButton>
+                    }
+                </div>
+            </MudTd>
+        </RowTemplate>
+    </MudTable>
+}
+
+@code {
+    private class Row { public Student Student = default!; public decimal? Average; public int Absent; public PromotionResult Result; }
+    private List<SchoolClass> _classes = new();
+    private List<AcademicYear> _years = new();
+    private int? _fromId, _toId, _yearId;
+    private List<Row> _rows = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        _classes = await db.Classes.Include(c => c.AcademicYear).OrderBy(c => c.Name).ToListAsync();
+        _years = await db.AcademicYears.OrderByDescending(y => y.StartDate).ToListAsync();
+        _yearId = _years.FirstOrDefault(y => y.IsCurrent)?.Id;
+    }
+
+    private async Task Load()
+    {
+        _rows.Clear();
+        if (_fromId == null) return;
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var students = await db.Students.Where(s => s.ClassId == _fromId && s.Status == StudentStatus.Active).OrderBy(s => s.StudentCode).ToListAsync();
+        var ids = students.Select(s => s.Id).ToList();
+        var grades = await db.Grades.Include(g => g.Exam).Where(g => ids.Contains(g.StudentId) && g.Score != null && g.Exam!.ClassId == _fromId).ToListAsync();
+        var absences = await db.Attendance.Where(a => ids.Contains(a.StudentId) && a.Status == AttendanceStatus.Absent).GroupBy(a => a.StudentId).Select(g => new { g.Key, C = g.Count() }).ToListAsync();
+        foreach (var s in students)
+        {
+            var gs = grades.Where(g => g.StudentId == s.Id).Select(g => g.Score!.Value / g.Exam!.MaxScore * 100).ToList();
+            var avg = gs.Count > 0 ? gs.Average() : (decimal?)null;
+            _rows.Add(new Row { Student = s, Average = avg, Absent = absences.FirstOrDefault(a => a.Key == s.Id)?.C ?? 0, Result = avg is < 50 ? PromotionResult.Repeated : PromotionResult.Promoted });
+        }
+    }
+
+    private void SetAll(PromotionResult r) { foreach (var x in _rows) x.Result = r; }
+
+    private async Task Apply()
+    {
+        if (_rows.Any(r => r.Result == PromotionResult.Promoted) && _toId == null) { Snackbar.Add(L["Please choose the class to promote to"], Severity.Warning); return; }
+        if (await Dialogs.ShowMessageBox(L["Apply promotion"], L["Are you sure? Students will be moved."], yesText: L["Yes"], cancelText: L["Cancel"]) != true) return;
+        await using var db = await DbFactory.CreateDbContextAsync();
+        foreach (var r in _rows)
+        {
+            var s = await db.Students.FindAsync(r.Student.Id);
+            if (s == null) continue;
+            var to = r.Result switch { PromotionResult.Promoted => _toId, PromotionResult.Repeated => _fromId, _ => null };
+            db.StudentClassHistories.Add(new StudentClassHistory { StudentId = s.Id, FromClassId = _fromId, ToClassId = to, AcademicYearId = _yearId, Result = r.Result });
+            s.ClassId = to;
+            if (r.Result == PromotionResult.Graduated) s.Status = StudentStatus.Graduated;
+        }
+        await db.SaveChangesAsync();
+        Snackbar.Add(L["Promotion applied"], Severity.Success);
+        await Load();
+    }
+}

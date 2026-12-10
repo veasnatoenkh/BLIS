@@ -1,0 +1,82 @@
+@page "/exams/{Id:int}"
+@inject IDbContextFactory<AppDbContext> DbFactory
+@inject ISnackbar Snackbar
+
+@if (_exam == null) { <MudProgressLinear Indeterminate /> }
+else
+{
+    <PageHeader Title="@($"{_exam.Name} - {_exam.Subject?.Name}")" Subtitle="@($"{_exam.Class?.Name ?? _exam.Course?.Name} · {L.Date(_exam.Date)} · {L["Max score"]}: {_exam.MaxScore}")">
+        <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.ArrowBack" Href="/exams">@L["Back"]</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Save" OnClick="Save">@L["Save"]</MudButton>
+    </PageHeader>
+
+    <MudGrid Spacing="2" Class="mb-2">
+        <MudItem xs="6" sm="3"><StatCard Label="@L["Average"]" Value="@(Scores.Any() ? Scores.Average().ToString("0.0") : "—")" Css="grad-blue" Icon="@Icons.Material.Filled.Functions" /></MudItem>
+        <MudItem xs="6" sm="3"><StatCard Label="@L["Highest"]" Value="@(Scores.Any() ? Scores.Max().ToString("0.#") : "—")" Css="grad-green" Icon="@Icons.Material.Filled.ArrowUpward" /></MudItem>
+        <MudItem xs="6" sm="3"><StatCard Label="@L["Lowest"]" Value="@(Scores.Any() ? Scores.Min().ToString("0.#") : "—")" Css="grad-pink" Icon="@Icons.Material.Filled.ArrowDownward" /></MudItem>
+        <MudItem xs="6" sm="3"><StatCard Label="@L["Passed (≥50%)"]" Value="@($"{Scores.Count(s => s >= _exam.MaxScore / 2)}/{_rows.Count}")" Css="grad-orange" Icon="@Icons.Material.Filled.CheckCircle" /></MudItem>
+    </MudGrid>
+
+    <MudTable Items="_rows" Dense="true" Hover="true" Elevation="1" Breakpoint="Breakpoint.None">
+        <HeaderContent><MudTh>#</MudTh><MudTh>@L["Student"]</MudTh><MudTh>@L["Score"]</MudTh><MudTh>@L["Grade"]</MudTh><MudTh Class="d-none d-sm-table-cell">@L["Remark"]</MudTh></HeaderContent>
+        <RowTemplate>
+            <MudTd>@(_rows.IndexOf(context) + 1)</MudTd>
+            <MudTd><b>@context.Student.NameKh</b><div class="mud-text-secondary" style="font-size:.8rem">@context.Student.StudentCode · @context.Student.FullName</div></MudTd>
+            <MudTd><MudNumericField @bind-Value="context.Score" Min="0" Max="_exam.MaxScore" Margin="Margin.Dense" Style="max-width:110px" HideSpinButtons="true" /></MudTd>
+            <MudTd><b>@Letter(context.Score, _exam.MaxScore)</b></MudTd>
+            <MudTd Class="d-none d-sm-table-cell"><MudTextField @bind-Value="context.Remark" Margin="Margin.Dense" /></MudTd>
+        </RowTemplate>
+    </MudTable>
+}
+
+@code {
+    [Parameter] public int Id { get; set; }
+    private class Row { public Student Student = default!; public decimal? Score; public string Remark = ""; }
+    private Exam? _exam;
+    private List<Row> _rows = new();
+    private IEnumerable<decimal> Scores => _rows.Where(r => r.Score != null).Select(r => r.Score!.Value);
+
+    public static string Letter(decimal? score, decimal max)
+    {
+        if (score == null || max <= 0) return "";
+        var p = score.Value / max * 100;
+        return p >= 90 ? "A" : p >= 80 ? "B" : p >= 70 ? "C" : p >= 60 ? "D" : p >= 50 ? "E" : "F";
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        _exam = await db.Exams.Include(e => e.Class).Include(e => e.Course).Include(e => e.Subject).FirstOrDefaultAsync(e => e.Id == Id);
+        if (_exam == null) return;
+        List<Student> students = _exam.ClassId != null
+            ? await db.Students.Where(s => s.ClassId == _exam.ClassId && s.Status == StudentStatus.Active).ToListAsync()
+            : await db.CourseEnrollments.Where(e => e.CourseId == _exam.CourseId && e.Status != EnrollmentStatus.Dropped).Select(e => e.Student!).ToListAsync();
+        var grades = await db.Grades.Where(g => g.ExamId == Id).ToListAsync();
+        // include students that have a grade but moved class
+        var extraIds = grades.Select(g => g.StudentId).Except(students.Select(s => s.Id)).ToList();
+        if (extraIds.Count > 0) students.AddRange(await db.Students.Where(s => extraIds.Contains(s.Id)).ToListAsync());
+        _rows = students.OrderBy(s => s.StudentCode).Select(s =>
+        {
+            var g = grades.FirstOrDefault(x => x.StudentId == s.Id);
+            return new Row { Student = s, Score = g?.Score, Remark = g?.Remark ?? "" };
+        }).ToList();
+    }
+
+    private async Task Save()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var grades = await db.Grades.Where(g => g.ExamId == Id).ToListAsync();
+        foreach (var r in _rows)
+        {
+            var g = grades.FirstOrDefault(x => x.StudentId == r.Student.Id);
+            if (g == null)
+            {
+                if (r.Score == null && string.IsNullOrEmpty(r.Remark)) continue;
+                db.Grades.Add(new Grade { ExamId = Id, StudentId = r.Student.Id, Score = r.Score, Remark = r.Remark ?? "" });
+            }
+            else if (g.Score != r.Score || g.Remark != r.Remark) { g.Score = r.Score; g.Remark = r.Remark ?? ""; }
+        }
+        await db.SaveChangesAsync();
+        Snackbar.Add(L["Saved"], Severity.Success);
+    }
+}

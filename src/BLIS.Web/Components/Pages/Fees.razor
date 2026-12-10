@@ -1,0 +1,236 @@
+@page "/fees"
+@attribute [Authorize(Roles = Roles.Admin)]
+@inject IDbContextFactory<AppDbContext> DbFactory
+@inject ISnackbar Snackbar
+@inject IDialogService Dialogs
+@inject NumberService Numbers
+@inject ICurrentUser Me
+@inject ExcelService Excel
+@inject BrowserService Browser
+
+<PageHeader Title="@L["Tuition fees"]" Subtitle="@($"{L["Outstanding"]}: {L.Money(_list.Sum(f => Math.Max(0, f.Balance)))}")">
+    <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="NewFee">@L["Add fee"]</MudButton>
+    <MudButton Variant="Variant.Outlined" Color="Color.Success" StartIcon="@Icons.Material.Filled.Download" OnClick="Export">Excel</MudButton>
+</PageHeader>
+
+<MudTabs Rounded="true" ApplyEffectsToContainer="true" PanelClass="pt-3">
+    <MudTabPanel Text="@L["Fees"]" Icon="@Icons.Material.Filled.RequestQuote">
+        <MudPaper Class="pa-3 mb-3 card" Elevation="1">
+            <MudGrid Spacing="2">
+                <MudItem xs="12" sm="5"><MudTextField @bind-Value="_search" Placeholder="@L["Search name, code..."]" Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search" Immediate="true" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true" /></MudItem>
+                <MudItem xs="6" sm="4">
+                    <MudSelect T="int?" @bind-Value="_classFilter" Label="@L["Class"]" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true">
+                        @foreach (var c in _classes) { <MudSelectItem T="int?" Value="@c.Id">@c.Name</MudSelectItem> }
+                    </MudSelect>
+                </MudItem>
+                <MudItem xs="6" sm="3"><MudSwitch @bind-Value="_unpaidOnly" Label="@L["Unpaid only"]" Color="Color.Error" Class="mt-2" /></MudItem>
+            </MudGrid>
+        </MudPaper>
+        <MudTable Items="Filtered" Hover="true" Dense="true" Elevation="1" RowsPerPage="25" Breakpoint="Breakpoint.Sm">
+            <HeaderContent>
+                <MudTh>@L["Student"]</MudTh><MudTh>@L["Description"]</MudTh><MudTh>@L["Amount"]</MudTh><MudTh>@L["Discount"]</MudTh>
+                <MudTh>@L["Paid"]</MudTh><MudTh>@L["Balance"]</MudTh><MudTh>@L["Due date"]</MudTh><MudTh></MudTh>
+            </HeaderContent>
+            <RowTemplate>
+                <MudTd DataLabel="@L["Student"]"><b>@context.Student?.NameKh</b><div class="mud-text-secondary" style="font-size:.8rem">@context.Student?.StudentCode · @context.Student?.Class?.Name</div></MudTd>
+                <MudTd DataLabel="@L["Description"]">@context.Description</MudTd>
+                <MudTd DataLabel="@L["Amount"]">@L.Money(context.Amount)</MudTd>
+                <MudTd DataLabel="@L["Discount"]">@(context.Discount > 0 ? L.Money(context.Discount) : "")</MudTd>
+                <MudTd DataLabel="@L["Paid"]">@L.Money(context.Paid)</MudTd>
+                <MudTd DataLabel="@L["Balance"]">
+                    @if (context.Balance <= 0) { <StatusChip Text="@L["Paid in full"]" Color="Color.Success" /> }
+                    else { <b class="mud-error-text">@L.Money(context.Balance)</b> }
+                </MudTd>
+                <MudTd DataLabel="@L["Due date"]"><span class="@(context.Balance > 0 && context.DueDate < DateTime.Today ? "mud-error-text" : "")">@L.Date(context.DueDate)</span></MudTd>
+                <MudTd>
+                    @if (context.Balance > 0) { <MudButton Size="Size.Small" Variant="Variant.Filled" Color="Color.Success" StartIcon="@Icons.Material.Filled.Payments" OnClick="@(() => OpenPay(context))">@L["Pay"]</MudButton> }
+                    <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" OnClick="@(() => EditFee(context))" />
+                    <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" Color="Color.Error" OnClick="@(() => DeleteFee(context))" />
+                </MudTd>
+            </RowTemplate>
+            <PagerContent><MudTablePager RowsPerPageString="@L["Rows per page"]" /></PagerContent>
+        </MudTable>
+    </MudTabPanel>
+    <MudTabPanel Text="@L["Payments"]" Icon="@Icons.Material.Filled.ReceiptLong">
+        <MudTable Items="_payments" Hover="true" Dense="true" Elevation="1" RowsPerPage="25" Breakpoint="Breakpoint.Sm">
+            <HeaderContent>
+                <MudTh>@L["Receipt"]</MudTh><MudTh>@L["Date"]</MudTh><MudTh>@L["Student"]</MudTh><MudTh>@L["For"]</MudTh><MudTh>@L["Amount"]</MudTh><MudTh>@L["Method"]</MudTh><MudTh>@L["Received by"]</MudTh><MudTh></MudTh>
+            </HeaderContent>
+            <RowTemplate>
+                <MudTd DataLabel="@L["Receipt"]"><b>@context.ReceiptNo</b></MudTd>
+                <MudTd DataLabel="@L["Date"]">@L.DateTimeText(context.PaidAt)</MudTd>
+                <MudTd DataLabel="@L["Student"]">@context.Fee?.Student?.Display</MudTd>
+                <MudTd DataLabel="@L["For"]">@context.Fee?.Description</MudTd>
+                <MudTd DataLabel="@L["Amount"]"><b class="mud-success-text">@L.Money(context.Amount)</b></MudTd>
+                <MudTd DataLabel="@L["Method"]">@context.Method</MudTd>
+                <MudTd DataLabel="@L["Received by"]">@context.ReceivedBy</MudTd>
+                <MudTd>
+                    <MudIconButton Icon="@Icons.Material.Filled.Print" Size="Size.Small" Href="@($"/print/receipt/{context.Id}")" Target="_blank" />
+                    <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" Color="Color.Error" OnClick="@(() => DeletePayment(context))" />
+                </MudTd>
+            </RowTemplate>
+            <PagerContent><MudTablePager RowsPerPageString="@L["Rows per page"]" /></PagerContent>
+        </MudTable>
+    </MudTabPanel>
+</MudTabs>
+
+<MudDialog @bind-Visible="_showFee">
+    <TitleContent><MudText Typo="Typo.h6">@(_fee.Id == 0 ? L["Add fee"] : L["Edit fee"])</MudText></TitleContent>
+    <DialogContent>
+        @if (_fee.Id == 0)
+        {
+            <MudRadioGroup T="string" @bind-Value="_target" Class="mb-2">
+                <MudRadio T="string" Value="@("student")" Color="Color.Primary">@L["One student"]</MudRadio>
+                <MudRadio T="string" Value="@("class")" Color="Color.Primary">@L["Whole class"]</MudRadio>
+            </MudRadioGroup>
+            @if (_target == "student")
+            {
+                <MudAutocomplete T="Student" @bind-Value="_feeStudent" SearchFunc="Search" ToStringFunc="@(s => s == null ? "" : $"{s.StudentCode} - {s.Display}")" Label="@L["Student"]" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-2" />
+            }
+            else
+            {
+                <MudSelect T="int?" @bind-Value="_feeClass" Label="@L["Class"]" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-2">
+                    @foreach (var c in _classes) { <MudSelectItem T="int?" Value="@c.Id">@c.Name</MudSelectItem> }
+                </MudSelect>
+            }
+        }
+        <MudTextField @bind-Value="_fee.Description" Label="@L["Description (e.g. Tuition Term 1)"]" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-2" />
+        <div class="d-flex gap-2 mb-2">
+            <MudNumericField @bind-Value="_fee.Amount" Label="@($"{L["Amount"]} ($)")" Variant="Variant.Outlined" Margin="Margin.Dense" Min="0" />
+            <MudNumericField @bind-Value="_fee.Discount" Label="@($"{L["Discount"]} ($)")" Variant="Variant.Outlined" Margin="Margin.Dense" Min="0" />
+        </div>
+        <MudDatePicker Date="_fee.DueDate" DateChanged="@(d => _fee.DueDate = d ?? DateTime.Today)" Label="@L["Due date"]" DateFormat="dd/MM/yyyy" Variant="Variant.Outlined" Margin="Margin.Dense" />
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="@(() => _showFee = false)">@L["Cancel"]</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveFee">@L["Save"]</MudButton>
+    </DialogActions>
+</MudDialog>
+
+<MudDialog @bind-Visible="_showPay" Options="new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true }">
+    <TitleContent><MudText Typo="Typo.h6">@L["Record payment"]</MudText></TitleContent>
+    <DialogContent>
+        @if (_payFee != null)
+        {
+            <MudAlert Severity="Severity.Info" Dense="true" Class="mb-3">@_payFee.Student?.Display — @_payFee.Description · @L["Balance"]: <b>@L.Money(_payFee.Balance)</b></MudAlert>
+        }
+        <MudNumericField @bind-Value="_payAmount" Label="@($"{L["Amount"]} ($)")" Variant="Variant.Outlined" Margin="Margin.Dense" Min="0" Class="mb-2" />
+        <MudSelect T="PaymentMethod" @bind-Value="_payMethod" Label="@L["Method"]" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-2">
+            @foreach (var m in Enum.GetValues<PaymentMethod>()) { <MudSelectItem T="PaymentMethod" Value="@m">@m</MudSelectItem> }
+        </MudSelect>
+        <MudTextField @bind-Value="_payNote" Label="@L["Note"]" Variant="Variant.Outlined" Margin="Margin.Dense" />
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="@(() => _showPay = false)">@L["Cancel"]</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Success" StartIcon="@Icons.Material.Filled.Print" OnClick="Pay">@L["Save & print receipt"]</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [SupplyParameterFromQuery(Name = "student")] public int? QStudent { get; set; }
+    private List<Fee> _list = new();
+    private List<Payment> _payments = new();
+    private List<SchoolClass> _classes = new();
+    private string _search = "";
+    private int? _classFilter;
+    private bool _unpaidOnly, _showFee, _showPay;
+    private Fee _fee = new();
+    private string _target = "student";
+    private Student? _feeStudent;
+    private int? _feeClass;
+    private Fee? _payFee;
+    private decimal _payAmount;
+    private PaymentMethod _payMethod;
+    private string _payNote = "";
+
+    private IEnumerable<Fee> Filtered => _list.Where(f =>
+        (QStudent == null || f.StudentId == QStudent) &&
+        (!_unpaidOnly || f.Balance > 0) &&
+        (_classFilter == null || f.Student?.ClassId == _classFilter) &&
+        (string.IsNullOrWhiteSpace(_search) || $"{f.Student?.StudentCode} {f.Student?.NameKh} {f.Student?.FullName} {f.Description}".Contains(_search.Trim(), StringComparison.OrdinalIgnoreCase)));
+
+    protected override async Task OnInitializedAsync()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        _classes = await db.Classes.OrderBy(c => c.Name).ToListAsync();
+        await Load();
+    }
+
+    private async Task Load()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        _list = await db.Fees.Include(f => f.Student).ThenInclude(s => s!.Class).Include(f => f.Payments).AsNoTracking().OrderByDescending(f => f.DueDate).ToListAsync();
+        _payments = await db.Payments.Include(p => p.Fee).ThenInclude(f => f!.Student).AsNoTracking().OrderByDescending(p => p.PaidAt).Take(1000).ToListAsync();
+    }
+
+    private async Task<IEnumerable<Student>> Search(string text, CancellationToken ct)
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var q = db.Students.Where(s => s.Status == StudentStatus.Active);
+        if (!string.IsNullOrWhiteSpace(text)) q = q.Where(s => s.StudentCode.Contains(text) || s.FirstName.Contains(text) || s.LastName.Contains(text) || s.NameKh.Contains(text));
+        return await q.OrderBy(s => s.StudentCode).Take(20).ToListAsync(ct);
+    }
+
+    private void NewFee() { _fee = new Fee { DueDate = DateTime.Today.AddDays(7) }; _feeStudent = null; _feeClass = null; _target = "student"; _showFee = true; }
+    private void EditFee(Fee f) { _fee = new Fee { Id = f.Id, StudentId = f.StudentId, Description = f.Description, Amount = f.Amount, Discount = f.Discount, DueDate = f.DueDate, CourseId = f.CourseId, AcademicYearId = f.AcademicYearId, CreatedAt = f.CreatedAt }; _showFee = true; }
+
+    private async Task SaveFee()
+    {
+        if (string.IsNullOrWhiteSpace(_fee.Description) || _fee.Amount <= 0) { Snackbar.Add(L["Please fill in the required fields"], Severity.Warning); return; }
+        await using var db = await DbFactory.CreateDbContextAsync();
+        if (_fee.Id != 0) db.Fees.Update(_fee);
+        else
+        {
+            var yearId = (await db.AcademicYears.FirstOrDefaultAsync(y => y.IsCurrent))?.Id;
+            List<int> ids = _target == "student"
+                ? (_feeStudent == null ? new() : new() { _feeStudent.Id })
+                : await db.Students.Where(s => s.ClassId == _feeClass && s.Status == StudentStatus.Active).Select(s => s.Id).ToListAsync();
+            if (ids.Count == 0) { Snackbar.Add(L["Please choose a student or class"], Severity.Warning); return; }
+            foreach (var id in ids)
+                db.Fees.Add(new Fee { StudentId = id, Description = _fee.Description, Amount = _fee.Amount, Discount = _fee.Discount, DueDate = _fee.DueDate, AcademicYearId = yearId });
+        }
+        await db.SaveChangesAsync();
+        _showFee = false;
+        Snackbar.Add(L["Saved"], Severity.Success);
+        await Load();
+    }
+
+    private async Task DeleteFee(Fee f)
+    {
+        if (f.Payments.Count > 0) { Snackbar.Add(L["Cannot delete a fee that has payments. Delete the payments first."], Severity.Warning); return; }
+        if (await Dialogs.ShowMessageBox(L["Delete"], $"{L["Delete"]} {f.Description}?", yesText: L["Delete"], cancelText: L["Cancel"]) != true) return;
+        await using var db = await DbFactory.CreateDbContextAsync();
+        db.Fees.Remove((await db.Fees.FindAsync(f.Id))!);
+        await db.SaveChangesAsync();
+        await Load();
+    }
+
+    private void OpenPay(Fee f) { _payFee = f; _payAmount = f.Balance; _payMethod = PaymentMethod.Cash; _payNote = ""; _showPay = true; }
+
+    [Inject] private NavigationManager Nav { get; set; } = default!;
+
+    private async Task Pay()
+    {
+        if (_payFee == null || _payAmount <= 0) return;
+        if (_payAmount > _payFee.Balance) { Snackbar.Add(L["Amount is more than the balance"], Severity.Warning); return; }
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var p = new Payment { FeeId = _payFee.Id, Amount = _payAmount, Method = _payMethod, Note = _payNote ?? "", ReceivedBy = Me.UserName, ReceiptNo = await Numbers.NextReceiptNoAsync(db) };
+        db.Payments.Add(p);
+        await db.SaveChangesAsync();
+        _showPay = false;
+        Snackbar.Add($"{L["Payment saved"]}: {p.ReceiptNo}", Severity.Success);
+        await Load();
+        await Browser.OpenAsync($"/print/receipt/{p.Id}");
+    }
+
+    private async Task DeletePayment(Payment p)
+    {
+        if (await Dialogs.ShowMessageBox(L["Delete"], $"{L["Delete"]} {p.ReceiptNo}?", yesText: L["Delete"], cancelText: L["Cancel"]) != true) return;
+        await using var db = await DbFactory.CreateDbContextAsync();
+        db.Payments.Remove((await db.Payments.FindAsync(p.Id))!);
+        await db.SaveChangesAsync();
+        await Load();
+    }
+
+    private async Task Export() => await Browser.DownloadAsync($"BLIS_fees_{DateTime.Now:yyyyMMdd}.xlsx", await Excel.ExportAsync("fees"), ExcelService.Mime);
+}

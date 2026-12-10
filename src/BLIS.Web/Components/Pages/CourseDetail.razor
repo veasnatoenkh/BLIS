@@ -1,0 +1,108 @@
+@page "/courses/{Id:int}"
+@inject IDbContextFactory<AppDbContext> DbFactory
+@inject ISnackbar Snackbar
+@inject NumberService Numbers
+
+@if (_c == null) { <MudProgressLinear Indeterminate /> }
+else
+{
+    <PageHeader Title="@(L.IsKhmer && !string.IsNullOrEmpty(_c.NameKh) ? _c.NameKh : _c.Name)" Subtitle="@($"{_c.Teacher?.Display} · {L.Money(_c.Price)} · {_c.DurationWeeks} {L["weeks"]}")">
+        <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.ArrowBack" Href="/courses">@L["Back"]</MudButton>
+        <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.FactCheck" Href="@($"/attendance?course={_c.Id}")">@L["Attendance"]</MudButton>
+    </PageHeader>
+
+    <AuthorizeView Roles="@Roles.Admin">
+        <MudPaper Class="pa-3 mb-3 card d-flex flex-wrap gap-2 align-center" Elevation="1">
+            <MudAutocomplete T="Student" @bind-Value="_pick" SearchFunc="Search" ToStringFunc="@(s => s == null ? "" : $"{s.StudentCode} - {s.Display}")" Label="@L["Add student to course"]" Variant="Variant.Outlined" Margin="Margin.Dense" Style="min-width:300px" />
+            <MudCheckBox @bind-Value="_createFee" Label="@L["Create course fee automatically"]" Color="Color.Primary" />
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.PersonAdd" OnClick="Enroll" Disabled="_pick == null">@L["Enroll"]</MudButton>
+        </MudPaper>
+    </AuthorizeView>
+
+    <MudTable Items="_enrollments" Hover="true" Dense="true" Elevation="1" Breakpoint="Breakpoint.Sm">
+        <HeaderContent>
+            <MudTh>@L["Code"]</MudTh><MudTh>@L["Name"]</MudTh><MudTh>@L["Enrolled"]</MudTh><MudTh>@L["Status"]</MudTh><MudTh>@L["Final grade"]</MudTh><MudTh>@L["Certificate"]</MudTh><MudTh></MudTh>
+        </HeaderContent>
+        <RowTemplate>
+            <MudTd DataLabel="@L["Code"]">@context.Student?.StudentCode</MudTd>
+            <MudTd DataLabel="@L["Name"]">@context.Student?.Display</MudTd>
+            <MudTd DataLabel="@L["Enrolled"]">@L.Date(context.EnrolledDate)</MudTd>
+            <MudTd DataLabel="@L["Status"]"><StatusChip Text="@L.E(context.Status)" Color="@(context.Status == EnrollmentStatus.Completed ? Color.Success : context.Status == EnrollmentStatus.Active ? Color.Info : Color.Default)" /></MudTd>
+            <MudTd DataLabel="@L["Final grade"]">
+                <MudTextField T="string" Value="context.FinalGrade" ValueChanged="@(v => SetGrade(context, v))" Margin="Margin.Dense" Style="max-width:90px" Placeholder="A/B/C" />
+            </MudTd>
+            <MudTd DataLabel="@L["Certificate"]">
+                @if (context.CertificateNo != null) { <MudButton Size="Size.Small" StartIcon="@Icons.Material.Filled.WorkspacePremium" Href="@($"/print/certificate/{context.Id}")" Target="_blank">@context.CertificateNo</MudButton> }
+            </MudTd>
+            <MudTd>
+                @if (context.Status == EnrollmentStatus.Active)
+                {
+                    <MudButton Size="Size.Small" Variant="Variant.Filled" Color="Color.Success" OnClick="@(() => Complete(context))">@L["Complete"]</MudButton>
+                    <MudButton Size="Size.Small" Color="Color.Error" OnClick="@(() => SetStatus(context, EnrollmentStatus.Dropped))">@L["Drop"]</MudButton>
+                }
+            </MudTd>
+        </RowTemplate>
+        <NoRecordsContent><MudText Class="pa-4">@L["No records"]</MudText></NoRecordsContent>
+    </MudTable>
+}
+
+@code {
+    [Parameter] public int Id { get; set; }
+    private Course? _c;
+    private List<CourseEnrollment> _enrollments = new();
+    private Student? _pick;
+    private bool _createFee = true;
+
+    protected override async Task OnParametersSetAsync() => await Load();
+    private async Task Load()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        _c = await db.Courses.Include(c => c.Teacher).AsNoTracking().FirstOrDefaultAsync(c => c.Id == Id);
+        _enrollments = await db.CourseEnrollments.Include(e => e.Student).Where(e => e.CourseId == Id).AsNoTracking().OrderBy(e => e.Status).ThenBy(e => e.Student!.StudentCode).ToListAsync();
+    }
+    private async Task<IEnumerable<Student>> Search(string text, CancellationToken ct)
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var q = db.Students.Where(s => s.Status == StudentStatus.Active);
+        if (!string.IsNullOrWhiteSpace(text)) q = q.Where(s => s.StudentCode.Contains(text) || s.FirstName.Contains(text) || s.LastName.Contains(text) || s.NameKh.Contains(text));
+        return await q.OrderBy(s => s.StudentCode).Take(20).ToListAsync(ct);
+    }
+    private async Task Enroll()
+    {
+        if (_pick == null || _c == null) return;
+        await using var db = await DbFactory.CreateDbContextAsync();
+        if (await db.CourseEnrollments.AnyAsync(e => e.CourseId == Id && e.StudentId == _pick.Id && e.Status == EnrollmentStatus.Active))
+        { Snackbar.Add(L["Already enrolled"], Severity.Warning); return; }
+        db.CourseEnrollments.Add(new CourseEnrollment { CourseId = Id, StudentId = _pick.Id });
+        if (_createFee && _c.Price > 0)
+            db.Fees.Add(new Fee { StudentId = _pick.Id, CourseId = Id, Description = $"{L["Course"]}: {_c.Name}", Amount = _c.Price, DueDate = DateTime.Today.AddDays(7) });
+        await db.SaveChangesAsync();
+        _pick = null;
+        Snackbar.Add(L["Saved"], Severity.Success);
+        await Load();
+    }
+    private async Task SetGrade(CourseEnrollment e, string v)
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var x = await db.CourseEnrollments.FindAsync(e.Id); if (x == null) return;
+        x.FinalGrade = v ?? ""; e.FinalGrade = x.FinalGrade;
+        await db.SaveChangesAsync();
+    }
+    private async Task Complete(CourseEnrollment e)
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var x = await db.CourseEnrollments.FindAsync(e.Id); if (x == null) return;
+        x.Status = EnrollmentStatus.Completed;
+        x.CompletedDate = DateTime.Today;
+        x.CertificateNo ??= await Numbers.NextCertificateNoAsync(db);
+        await db.SaveChangesAsync();
+        Snackbar.Add($"🎓 {L["Certificate"]}: {x.CertificateNo}", Severity.Success);
+        await Load();
+    }
+    private async Task SetStatus(CourseEnrollment e, EnrollmentStatus s)
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var x = await db.CourseEnrollments.FindAsync(e.Id); if (x == null) return;
+        x.Status = s; await db.SaveChangesAsync(); await Load();
+    }
+}

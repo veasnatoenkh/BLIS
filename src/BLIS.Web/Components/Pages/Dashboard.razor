@@ -1,0 +1,198 @@
+@page "/"
+@inject IDbContextFactory<AppDbContext> DbFactory
+
+<PageHeader Title="@L["Dashboard"]" Subtitle="@($"{L["Today"]}: {L.DayName(DateTime.Today.DayOfWeek)} {L.Date(DateTime.Today)}")">
+    <AuthorizeView Roles="@Roles.Admin">
+        <MudButton Href="/applications" Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.PersonAdd">@L["New enrollment"]</MudButton>
+    </AuthorizeView>
+    <MudButton Href="/attendance" Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Filled.FactCheck">@L["Take attendance"]</MudButton>
+</PageHeader>
+
+@if (_loading)
+{
+    <MudProgressLinear Indeterminate Color="Color.Primary" />
+}
+else
+{
+    <MudGrid Spacing="3">
+        <MudItem xs="12" sm="6" lg="3"><StatCard Label="@L["Active students"]" Value="@_students.ToString()" Hint="@($"{L["Female"]}: {_female}")" Icon="@Icons.Material.Filled.School" Css="grad-blue" /></MudItem>
+        <MudItem xs="12" sm="6" lg="3"><StatCard Label="@L["Teachers"]" Value="@_teachers.ToString()" Hint="@($"{L["Classes"]}: {_classes} · {L["Courses"]}: {_courses}")" Icon="@Icons.Material.Filled.Badge" Css="grad-purple" /></MudItem>
+        <MudItem xs="12" sm="6" lg="3"><StatCard Label="@L["Attendance today"]" Value="@(_todayRate == null ? "—" : $"{_todayRate:0}%")" Hint="@($"{L["Absent"]}: {_todayAbsent}")" Icon="@Icons.Material.Filled.FactCheck" Css="grad-green" /></MudItem>
+        <AuthorizeView Roles="@Roles.Admin">
+            <Authorized>
+                <MudItem xs="12" sm="6" lg="3"><StatCard Label="@L["Collected this month"]" Value="@L.Money(_collected)" Hint="@($"{L["Outstanding"]}: {L.Money(_outstanding)}")" Icon="@Icons.Material.Filled.Payments" Css="grad-orange" /></MudItem>
+            </Authorized>
+            <NotAuthorized>
+                <MudItem xs="12" sm="6" lg="3"><StatCard Label="@L["Pending leave requests"]" Value="@_pendingLeave.ToString()" Icon="@Icons.Material.Filled.EventBusy" Css="grad-orange" /></MudItem>
+            </NotAuthorized>
+        </AuthorizeView>
+
+        <MudItem xs="12" md="8">
+            <MudPaper Class="pa-4 card" Elevation="1">
+                <MudText Typo="Typo.h6">@L["Attendance - last 7 days"]</MudText>
+                <MudChart ChartType="ChartType.Bar" ChartSeries="@_attSeries" XAxisLabels="@_attLabels" Width="100%" Height="300px" />
+            </MudPaper>
+        </MudItem>
+        <MudItem xs="12" md="4">
+            <MudPaper Class="pa-4 card" Elevation="1">
+                <MudText Typo="Typo.h6">@L["Students by class"]</MudText>
+                <MudChart ChartType="ChartType.Donut" InputData="@_classData" InputLabels="@_classLabels" Width="100%" Height="260px" />
+            </MudPaper>
+        </MudItem>
+
+        <AuthorizeView Roles="@Roles.Admin">
+            <MudItem xs="12" md="8">
+                <MudPaper Class="pa-4 card" Elevation="1">
+                    <MudText Typo="Typo.h6">@L["Income vs expenses (6 months)"]</MudText>
+                    <MudChart ChartType="ChartType.Line" ChartSeries="@_finSeries" XAxisLabels="@_finLabels" Width="100%" Height="300px" />
+                </MudPaper>
+            </MudItem>
+            <MudItem xs="12" md="4">
+                <MudPaper Class="pa-4 card" Elevation="1" Style="height:100%">
+                    <MudText Typo="Typo.h6" Class="mb-2">@L["Needs attention"]</MudText>
+                    <MudList T="string" Dense="true">
+                        <MudListItem Href="/applications" Icon="@Icons.Material.Filled.AssignmentInd" IconColor="Color.Primary">@L["Pending applications"]: <b>@_pendingApps</b></MudListItem>
+                        <MudListItem Href="/leave" Icon="@Icons.Material.Filled.EventBusy" IconColor="Color.Warning">@L["Pending leave requests"]: <b>@_pendingLeave</b></MudListItem>
+                        <MudListItem Href="/fees" Icon="@Icons.Material.Filled.Warning" IconColor="Color.Error">@L["Overdue fees"]: <b>@_overdueCount</b> (@L.Money(_overdue))</MudListItem>
+                    </MudList>
+                    <MudDivider Class="my-2" />
+                    <MudText Typo="Typo.subtitle2" Class="mb-1">@L["Recent payments"]</MudText>
+                    @foreach (var p in _recentPayments)
+                    {
+                        <div class="d-flex justify-space-between py-1">
+                            <span>@p.Fee?.Student?.Display</span>
+                            <b class="mud-success-text">@L.Money(p.Amount)</b>
+                        </div>
+                    }
+                </MudPaper>
+            </MudItem>
+        </AuthorizeView>
+
+        <MudItem xs="12" md="6">
+            <MudPaper Class="pa-4 card" Elevation="1">
+                <MudText Typo="Typo.h6" Class="mb-2">@L["Today's timetable"]</MudText>
+                @if (_today.Count == 0)
+                {
+                    <MudText Color="Color.Secondary">@L["No classes today"]</MudText>
+                }
+                <MudSimpleTable Dense="true" Hover="true">
+                    <tbody>
+                        @foreach (var t in _today)
+                        {
+                            <tr>
+                                <td style="white-space:nowrap"><b>@($"{t.StartTime:hh\\:mm}-{t.EndTime:hh\\:mm}")</b></td>
+                                <td>@(t.Class?.Name ?? t.Course?.Name)</td>
+                                <td>@(L.IsKhmer && !string.IsNullOrEmpty(t.Subject?.NameKh) ? t.Subject?.NameKh : t.Subject?.Name)</td>
+                                <td>@t.Teacher?.FullName</td>
+                                <td>@t.Room</td>
+                            </tr>
+                        }
+                    </tbody>
+                </MudSimpleTable>
+            </MudPaper>
+        </MudItem>
+        <MudItem xs="12" md="6">
+            <MudPaper Class="pa-4 card" Elevation="1">
+                <MudText Typo="Typo.h6" Class="mb-2">@L["Upcoming events"]</MudText>
+                @if (_events.Count == 0)
+                {
+                    <MudText Color="Color.Secondary">@L["No upcoming events"]</MudText>
+                }
+                @foreach (var a in _events)
+                {
+                    <MudAlert Severity="Severity.Info" Dense="true" Class="mb-2" Icon="@Icons.Material.Filled.Event">
+                        <b>@a.Title</b> — @L.DateTimeText(a.EventDate) @(string.IsNullOrEmpty(a.Location) ? "" : $"· {a.Location}")
+                    </MudAlert>
+                }
+            </MudPaper>
+        </MudItem>
+    </MudGrid>
+}
+
+@code {
+    [CascadingParameter] private Task<AuthenticationState> Auth { get; set; } = default!;
+    private bool _loading = true;
+    private int _students, _female, _teachers, _classes, _courses, _todayAbsent, _pendingApps, _pendingLeave, _overdueCount;
+    private double? _todayRate;
+    private decimal _collected, _outstanding, _overdue;
+    private List<ChartSeries> _attSeries = new(), _finSeries = new();
+    private string[] _attLabels = Array.Empty<string>(), _finLabels = Array.Empty<string>(), _classLabels = Array.Empty<string>();
+    private double[] _classData = Array.Empty<double>();
+    private List<Payment> _recentPayments = new();
+    private List<TimetableEntry> _today = new();
+    private List<Announcement> _events = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        var user = (await Auth).User;
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var today = DateTime.Today;
+        _students = await db.Students.CountAsync(s => s.Status == StudentStatus.Active);
+        _female = await db.Students.CountAsync(s => s.Status == StudentStatus.Active && s.Gender == Gender.Female);
+        _teachers = await db.Teachers.CountAsync(t => t.IsActive);
+        _classes = await db.Classes.CountAsync();
+        _courses = await db.Courses.CountAsync(c => c.IsActive);
+
+        var todayAtt = await db.Attendance.Where(a => a.Date == today).Select(a => a.Status).ToListAsync();
+        if (todayAtt.Count > 0)
+        {
+            _todayRate = 100.0 * todayAtt.Count(s => s is AttendanceStatus.Present or AttendanceStatus.Late) / todayAtt.Count;
+            _todayAbsent = todayAtt.Count(s => s == AttendanceStatus.Absent);
+        }
+
+        // Attendance last 7 days
+        var from = today.AddDays(-6);
+        var att = await db.Attendance.Where(a => a.Date >= from).GroupBy(a => new { a.Date, a.Status })
+            .Select(g => new { g.Key.Date, g.Key.Status, Count = g.Count() }).ToListAsync();
+        var days = Enumerable.Range(0, 7).Select(i => from.AddDays(i)).ToList();
+        _attLabels = days.Select(d => d.ToString("dd/MM")).ToArray();
+        _attSeries = new()
+        {
+            new ChartSeries { Name = L["Present"], Data = days.Select(d => (double)att.Where(x => x.Date == d && x.Status is AttendanceStatus.Present or AttendanceStatus.Late).Sum(x => x.Count)).ToArray() },
+            new ChartSeries { Name = L["Absent"], Data = days.Select(d => (double)att.Where(x => x.Date == d && x.Status == AttendanceStatus.Absent).Sum(x => x.Count)).ToArray() },
+            new ChartSeries { Name = L["Permission"], Data = days.Select(d => (double)att.Where(x => x.Date == d && x.Status == AttendanceStatus.Permission).Sum(x => x.Count)).ToArray() }
+        };
+
+        var byClass = await db.Students.Where(s => s.Status == StudentStatus.Active)
+            .GroupBy(s => s.Class == null ? "—" : s.Class.Name).Select(g => new { g.Key, Count = g.Count() }).ToListAsync();
+        _classLabels = byClass.Select(x => x.Key).ToArray();
+        _classData = byClass.Select(x => (double)x.Count).ToArray();
+
+        _pendingLeave = await db.LeaveRequests.CountAsync(l => l.Status == LeaveStatus.Pending);
+
+        if (user.IsInRole(Roles.Admin))
+        {
+            var monthStart = new DateTime(today.Year, today.Month, 1);
+            _collected = (await db.Payments.Where(p => p.PaidAt >= monthStart).Select(p => p.Amount).ToListAsync()).Sum();
+            var fees = await db.Fees.Include(f => f.Payments).ToListAsync();
+            _outstanding = fees.Sum(f => Math.Max(0, f.Balance));
+            var overdue = fees.Where(f => f.Balance > 0 && f.DueDate < today).ToList();
+            _overdueCount = overdue.Count;
+            _overdue = overdue.Sum(f => f.Balance);
+            _pendingApps = await db.Applications.CountAsync(a => a.Status == ApplicationStatus.Pending);
+            _recentPayments = await db.Payments.Include(p => p.Fee).ThenInclude(f => f!.Student).OrderByDescending(p => p.PaidAt).Take(5).ToListAsync();
+
+            // Finance last 6 months: fee payments + other income vs salaries + expenses
+            var start = monthStart.AddMonths(-5);
+            var months = Enumerable.Range(0, 6).Select(i => start.AddMonths(i)).ToList();
+            var pays = await db.Payments.Where(p => p.PaidAt >= start).Select(p => new { p.PaidAt, p.Amount }).ToListAsync();
+            var tx = await db.Transactions.Where(t => t.Date >= start).ToListAsync();
+            var sal = await db.SalaryPayments.Where(s => s.PaidAt >= start).Select(s => new { s.PaidAt, s.Total }).ToListAsync();
+            _finLabels = months.Select(m => m.ToString("MM/yy")).ToArray();
+            _finSeries = new()
+            {
+                new ChartSeries { Name = L["Income"], Data = months.Select(m => (double)(pays.Where(p => p.PaidAt.Year == m.Year && p.PaidAt.Month == m.Month).Sum(p => p.Amount)
+                    + tx.Where(t => t.Type == TransactionType.Income && t.Date.Year == m.Year && t.Date.Month == m.Month).Sum(t => t.Amount))).ToArray() },
+                new ChartSeries { Name = L["Expenses"], Data = months.Select(m => (double)(sal.Where(p => p.PaidAt.Year == m.Year && p.PaidAt.Month == m.Month).Sum(p => p.Total)
+                    + tx.Where(t => t.Type == TransactionType.Expense && t.Date.Year == m.Year && t.Date.Month == m.Month).Sum(t => t.Amount))).ToArray() }
+            };
+        }
+
+        var tq = db.Timetable.Include(t => t.Class).Include(t => t.Course).Include(t => t.Subject).Include(t => t.Teacher).Where(t => t.Day == today.DayOfWeek);
+        var tid = user.TeacherId();
+        if (!user.IsInRole(Roles.Admin) && tid != null) tq = tq.Where(t => t.TeacherId == tid);
+        _today = await tq.OrderBy(t => t.StartTime).Take(30).ToListAsync();
+        _events = await db.Announcements.Where(a => a.EventDate >= today).OrderBy(a => a.EventDate).Take(5).ToListAsync();
+        _loading = false;
+    }
+}

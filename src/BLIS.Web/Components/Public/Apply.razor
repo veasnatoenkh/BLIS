@@ -1,0 +1,63 @@
+@page "/apply"
+@layout Layout.PublicLayout
+@attribute [AllowAnonymous]
+@inject IDbContextFactory<AppDbContext> DbFactory
+@inject NotificationService Notify
+@inject SettingsService Settings
+
+<PageTitle>@L["Apply for enrollment"] - BLIS</PageTitle>
+
+<MudPaper Class="pa-6 card" Elevation="4">
+    <div class="d-flex align-center gap-3 mb-4">
+        <span style="font-size:40px">🎓</span>
+        <div>
+            <MudText Typo="Typo.h5">@L["Apply for enrollment"]</MudText>
+            <MudText Typo="Typo.body2" Color="Color.Secondary">@_school</MudText>
+        </div>
+    </div>
+    @if (_done)
+    {
+        <MudAlert Severity="Severity.Success" Variant="Variant.Filled">@L["Thank you! Your application was received. The school will contact you soon."]</MudAlert>
+        <MudButton Class="mt-4" Variant="Variant.Outlined" OnClick="@(() => { _model = new(); _done = false; })">@L["Submit another application"]</MudButton>
+    }
+    else
+    {
+        <ApplicationForm Model="_model" Classes="_classes" Courses="_courses" />
+        @if (_error) { <MudAlert Severity="Severity.Warning" Class="mt-2">@L["Please fill in the required fields"]</MudAlert> }
+        <MudButton Class="mt-4" Variant="Variant.Filled" Color="Color.Primary" Size="Size.Large" FullWidth="true" Disabled="_busy" OnClick="Submit">@L["Submit application"]</MudButton>
+    }
+    <div class="mt-4" style="text-align:center"><MudLink Href="/account/login">@L["Staff login"]</MudLink></div>
+</MudPaper>
+
+@code {
+    private EnrollmentApplication _model = new();
+    private List<SchoolClass> _classes = new();
+    private List<Course> _courses = new();
+    private bool _done, _error, _busy;
+    private string _school = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        _classes = await db.Classes.OrderBy(c => c.Name).ToListAsync();
+        _courses = await db.Courses.Where(c => c.IsActive).OrderBy(c => c.Name).ToListAsync();
+        _school = await Settings.GetAsync(L.IsKhmer ? SettingsService.SchoolNameKh : SettingsService.SchoolName);
+    }
+
+    private async Task Submit()
+    {
+        _error = string.IsNullOrWhiteSpace(_model.FirstName) || string.IsNullOrWhiteSpace(_model.LastName)
+                 || (string.IsNullOrWhiteSpace(_model.Phone) && string.IsNullOrWhiteSpace(_model.ParentPhone));
+        if (_error) return;
+        _busy = true;
+        await using var db = await DbFactory.CreateDbContextAsync();
+        _model.Id = 0;
+        _model.Status = ApplicationStatus.Pending;
+        _model.AppliedAt = DateTime.Now;
+        db.Applications.Add(_model);
+        await db.SaveChangesAsync();
+        await Notify.NewApplicationAsync(_model);
+        _busy = false;
+        _done = true;
+    }
+}

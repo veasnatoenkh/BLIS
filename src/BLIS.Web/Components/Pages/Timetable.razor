@@ -1,0 +1,177 @@
+@page "/timetable"
+@inject IDbContextFactory<AppDbContext> DbFactory
+@inject ISnackbar Snackbar
+@inject BrowserService Browser
+
+<PageHeader Title="@L["Timetable"]">
+    <AuthorizeView Roles="@Roles.Admin">
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="@(() => Edit(null, DayOfWeek.Monday))">@L["Add period"]</MudButton>
+    </AuthorizeView>
+    <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Print" OnClick="@(() => Browser.PrintAsync())">@L["Print / PDF"]</MudButton>
+</PageHeader>
+
+<MudPaper Class="pa-3 mb-3 card no-print" Elevation="1">
+    <MudGrid Spacing="2">
+        <MudItem xs="12" sm="4">
+            <MudSelect T="string" Value="_view" ValueChanged="@(async v => { _view = v; _filterId = null; await Load(); })" Label="@L["View by"]" Variant="Variant.Outlined" Margin="Margin.Dense">
+                <MudSelectItem T="string" Value="@("class")">@L["Class"]</MudSelectItem>
+                <MudSelectItem T="string" Value="@("teacher")">@L["Teacher"]</MudSelectItem>
+                <MudSelectItem T="string" Value="@("course")">@L["Course"]</MudSelectItem>
+            </MudSelect>
+        </MudItem>
+        <MudItem xs="12" sm="8">
+            <MudSelect T="int?" Value="_filterId" ValueChanged="@(async v => { _filterId = v; await Load(); })" Label="@L["Select"]" Variant="Variant.Outlined" Margin="Margin.Dense">
+                @if (_view == "class") { foreach (var c in _classes) { <MudSelectItem T="int?" Value="@c.Id">@c.Name</MudSelectItem> } }
+                else if (_view == "teacher") { foreach (var t in _teachers) { <MudSelectItem T="int?" Value="@t.Id">@t.Display</MudSelectItem> } }
+                else { foreach (var c in _courses) { <MudSelectItem T="int?" Value="@c.Id">@c.Name</MudSelectItem> } }
+            </MudSelect>
+        </MudItem>
+    </MudGrid>
+</MudPaper>
+
+<MudGrid Spacing="2">
+    @foreach (var d in _days)
+    {
+        var day = d;
+        <MudItem xs="12" sm="6" md="4" lg="2">
+            <MudPaper Class="pa-2 card" Elevation="1" Style="min-height:200px">
+                <div class="d-flex align-center justify-space-between mb-2">
+                    <MudText Typo="Typo.subtitle1"><b>@L.DayName(day)</b></MudText>
+                    <AuthorizeView Roles="@Roles.Admin">
+                        <MudIconButton Icon="@Icons.Material.Filled.Add" Size="Size.Small" Class="no-print" OnClick="@(() => Edit(null, day))" />
+                    </AuthorizeView>
+                </div>
+                @foreach (var e in _entries.Where(x => x.Day == day).OrderBy(x => x.StartTime))
+                {
+                    <MudPaper Class="pa-2 mb-2" Elevation="0" Style="@($"border-left:4px solid {EntryColor(e)};background:var(--mud-palette-background-gray)")">
+                        <div class="d-flex justify-space-between">
+                            <b style="font-size:.85rem">@($"{e.StartTime:hh\\:mm} - {e.EndTime:hh\\:mm}")</b>
+                            <AuthorizeView Roles="@Roles.Admin">
+                                <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" Class="no-print pa-0" OnClick="@(() => Edit(e, day))" />
+                            </AuthorizeView>
+                        </div>
+                        <div>@(e.Subject == null ? e.Course?.Name : (L.IsKhmer && !string.IsNullOrEmpty(e.Subject.NameKh) ? e.Subject.NameKh : e.Subject.Name))</div>
+                        <div class="mud-text-secondary" style="font-size:.8rem">
+                            @(_view == "class" ? e.Teacher?.FullName : e.Class?.Name ?? e.Course?.Name) @(string.IsNullOrEmpty(e.Room) ? "" : $"· {e.Room}")
+                        </div>
+                    </MudPaper>
+                }
+            </MudPaper>
+        </MudItem>
+    }
+</MudGrid>
+
+<MudDialog @bind-Visible="_show" Options="new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true }">
+    <TitleContent><MudText Typo="Typo.h6">@L["Period"]</MudText></TitleContent>
+    <DialogContent>
+        <MudSelect T="DayOfWeek" @bind-Value="_edit.Day" Label="@L["Day"]" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-2">
+            @foreach (var d in _days) { <MudSelectItem T="DayOfWeek" Value="@d">@L.DayName(d)</MudSelectItem> }
+        </MudSelect>
+        <div class="d-flex gap-2 mb-2">
+            <MudTimePicker @bind-Time="_start" Label="@L["Start"]" Variant="Variant.Outlined" Margin="Margin.Dense" AmPm="false" />
+            <MudTimePicker @bind-Time="_end" Label="@L["End"]" Variant="Variant.Outlined" Margin="Margin.Dense" AmPm="false" />
+        </div>
+        <MudSelect T="int?" @bind-Value="_edit.ClassId" Label="@L["Class"]" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true" Class="mb-2">
+            @foreach (var c in _classes) { <MudSelectItem T="int?" Value="@c.Id">@c.Name</MudSelectItem> }
+        </MudSelect>
+        <MudSelect T="int?" @bind-Value="_edit.CourseId" Label="@L["Course"]" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true" Class="mb-2">
+            @foreach (var c in _courses) { <MudSelectItem T="int?" Value="@c.Id">@c.Name</MudSelectItem> }
+        </MudSelect>
+        <MudSelect T="int?" @bind-Value="_edit.SubjectId" Label="@L["Subject"]" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true" Class="mb-2">
+            @foreach (var s in _subjects) { <MudSelectItem T="int?" Value="@s.Id">@s.Name @s.NameKh</MudSelectItem> }
+        </MudSelect>
+        <MudSelect T="int?" @bind-Value="_edit.TeacherId" Label="@L["Teacher"]" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true" Class="mb-2">
+            @foreach (var t in _teachers) { <MudSelectItem T="int?" Value="@t.Id">@t.Display</MudSelectItem> }
+        </MudSelect>
+        <MudTextField @bind-Value="_edit.Room" Label="@L["Room"]" Variant="Variant.Outlined" Margin="Margin.Dense" />
+    </DialogContent>
+    <DialogActions>
+        @if (_edit.Id != 0) { <MudButton Color="Color.Error" OnClick="Delete">@L["Delete"]</MudButton> }
+        <MudSpacer />
+        <MudButton OnClick="@(() => _show = false)">@L["Cancel"]</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="Save">@L["Save"]</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private Task<AuthenticationState> Auth { get; set; } = default!;
+    [SupplyParameterFromQuery(Name = "class")] public int? QClass { get; set; }
+
+    private static readonly DayOfWeek[] _days = { DayOfWeek.Monday, DayOfWeek.Tuesday, DayOfWeek.Wednesday, DayOfWeek.Thursday, DayOfWeek.Friday, DayOfWeek.Saturday };
+    private static readonly string[] Palette = { "#3B82F6", "#10B981", "#F59E0B", "#EF4444", "#8B5CF6", "#EC4899", "#14B8A6" };
+    private string _view = "class";
+    private int? _filterId;
+    private List<TimetableEntry> _entries = new();
+    private List<SchoolClass> _classes = new();
+    private List<Teacher> _teachers = new();
+    private List<Course> _courses = new();
+    private List<Subject> _subjects = new();
+    private TimetableEntry _edit = new();
+    private TimeSpan? _start, _end;
+    private bool _show;
+
+    private string EntryColor(TimetableEntry e) => Palette[(e.SubjectId ?? e.CourseId ?? 0) % Palette.Length];
+
+    protected override async Task OnInitializedAsync()
+    {
+        var user = (await Auth).User;
+        await using var db = await DbFactory.CreateDbContextAsync();
+        _classes = await db.Classes.OrderBy(c => c.Name).ToListAsync();
+        _teachers = await db.Teachers.Where(t => t.IsActive).OrderBy(t => t.FullName).ToListAsync();
+        _courses = await db.Courses.Where(c => c.IsActive).OrderBy(c => c.Name).ToListAsync();
+        _subjects = await db.Subjects.OrderBy(s => s.Name).ToListAsync();
+        if (QClass != null) _filterId = QClass;
+        else if (!user.IsInRole(Roles.Admin) && user.TeacherId() != null) { _view = "teacher"; _filterId = user.TeacherId(); }
+        else _filterId = _classes.FirstOrDefault()?.Id;
+        await Load();
+    }
+
+    private async Task Load()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var q = db.Timetable.Include(t => t.Class).Include(t => t.Course).Include(t => t.Subject).Include(t => t.Teacher).AsNoTracking();
+        q = _view switch
+        {
+            "teacher" => q.Where(t => t.TeacherId == _filterId),
+            "course" => q.Where(t => t.CourseId == _filterId),
+            _ => q.Where(t => t.ClassId == _filterId)
+        };
+        _entries = await q.ToListAsync();
+    }
+
+    private void Edit(TimetableEntry? e, DayOfWeek day)
+    {
+        _edit = e == null
+            ? new TimetableEntry { Day = day, ClassId = _view == "class" ? _filterId : null, TeacherId = _view == "teacher" ? _filterId : null, CourseId = _view == "course" ? _filterId : null }
+            : new TimetableEntry { Id = e.Id, Day = e.Day, ClassId = e.ClassId, CourseId = e.CourseId, SubjectId = e.SubjectId, TeacherId = e.TeacherId, Room = e.Room, StartTime = e.StartTime, EndTime = e.EndTime };
+        _start = e?.StartTime ?? TimeSpan.FromHours(7);
+        _end = e?.EndTime ?? TimeSpan.FromHours(8);
+        _show = true;
+    }
+
+    private async Task Save()
+    {
+        if (_start == null || _end == null || _end <= _start) { Snackbar.Add(L["Please check the time"], Severity.Warning); return; }
+        _edit.StartTime = _start.Value; _edit.EndTime = _end.Value;
+        await using var db = await DbFactory.CreateDbContextAsync();
+        // Conflict check: same teacher or same class overlapping on the same day
+        var clash = await db.Timetable.Where(t => t.Id != _edit.Id && t.Day == _edit.Day &&
+                ((_edit.TeacherId != null && t.TeacherId == _edit.TeacherId) || (_edit.ClassId != null && t.ClassId == _edit.ClassId)))
+            .ToListAsync();
+        if (clash.Any(t => t.StartTime < _edit.EndTime && _edit.StartTime < t.EndTime))
+            Snackbar.Add(L["Warning: this period overlaps another period for the same teacher or class"], Severity.Warning);
+        if (_edit.Id == 0) db.Timetable.Add(_edit); else db.Timetable.Update(_edit);
+        await db.SaveChangesAsync();
+        _show = false;
+        await Load();
+    }
+
+    private async Task Delete()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var e = await db.Timetable.FindAsync(_edit.Id);
+        if (e != null) { db.Timetable.Remove(e); await db.SaveChangesAsync(); }
+        _show = false;
+        await Load();
+    }
+}

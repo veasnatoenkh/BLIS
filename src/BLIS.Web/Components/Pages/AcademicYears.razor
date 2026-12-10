@@ -1,0 +1,125 @@
+@page "/academic-years"
+@attribute [Authorize(Roles = Roles.Admin)]
+@inject IDbContextFactory<AppDbContext> DbFactory
+@inject ISnackbar Snackbar
+@inject IDialogService Dialogs
+
+<PageHeader Title="@L["Academic years"]" Subtitle="@L["Academic years and semesters"]">
+    <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="@(() => EditYear(null))">@L["Add academic year"]</MudButton>
+</PageHeader>
+
+@foreach (var y in _years)
+{
+    <MudPaper Class="pa-4 mb-3 card" Elevation="1">
+        <div class="d-flex align-center flex-wrap gap-2">
+            <MudText Typo="Typo.h6">@y.Name</MudText>
+            @if (y.IsCurrent) { <StatusChip Text="@L["Current"]" Color="Color.Success" /> }
+            <MudText Typo="Typo.body2" Color="Color.Secondary">@L.Date(y.StartDate) → @L.Date(y.EndDate)</MudText>
+            <MudSpacer />
+            @if (!y.IsCurrent) { <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Success" OnClick="@(() => SetCurrent(y))">@L["Set as current"]</MudButton> }
+            <MudButton Size="Size.Small" StartIcon="@Icons.Material.Filled.Add" OnClick="@(() => EditSem(null, y.Id))">@L["Add semester"]</MudButton>
+            <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" OnClick="@(() => EditYear(y))" />
+            <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" Color="Color.Error" OnClick="@(() => DeleteYear(y))" />
+        </div>
+        <MudSimpleTable Dense="true" Class="mt-2">
+            <tbody>
+                @foreach (var s in y.Semesters.OrderBy(s => s.StartDate))
+                {
+                    <tr>
+                        <td><b>@s.Name</b></td><td>@L.Date(s.StartDate) → @L.Date(s.EndDate)</td>
+                        <td style="text-align:right">
+                            <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" OnClick="@(() => EditSem(s, y.Id))" />
+                            <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" Color="Color.Error" OnClick="@(() => DeleteSem(s))" />
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </MudSimpleTable>
+    </MudPaper>
+}
+
+<MudDialog @bind-Visible="_showYear" Options="new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true }">
+    <TitleContent><MudText Typo="Typo.h6">@L["Academic year"]</MudText></TitleContent>
+    <DialogContent>
+        <MudTextField @bind-Value="_year.Name" Label="@L["Name (e.g. 2026-2027)"]" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-2" />
+        <MudDatePicker Date="_year.StartDate" DateChanged="@(d => _year.StartDate = d ?? DateTime.Today)" Label="@L["Start date"]" DateFormat="dd/MM/yyyy" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-2" />
+        <MudDatePicker Date="_year.EndDate" DateChanged="@(d => _year.EndDate = d ?? DateTime.Today)" Label="@L["End date"]" DateFormat="dd/MM/yyyy" Variant="Variant.Outlined" Margin="Margin.Dense" />
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="@(() => _showYear = false)">@L["Cancel"]</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveYear">@L["Save"]</MudButton>
+    </DialogActions>
+</MudDialog>
+
+<MudDialog @bind-Visible="_showSem" Options="new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true }">
+    <TitleContent><MudText Typo="Typo.h6">@L["Semester"]</MudText></TitleContent>
+    <DialogContent>
+        <MudTextField @bind-Value="_sem.Name" Label="@L["Name"]" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-2" />
+        <MudDatePicker Date="_sem.StartDate" DateChanged="@(d => _sem.StartDate = d ?? DateTime.Today)" Label="@L["Start date"]" DateFormat="dd/MM/yyyy" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-2" />
+        <MudDatePicker Date="_sem.EndDate" DateChanged="@(d => _sem.EndDate = d ?? DateTime.Today)" Label="@L["End date"]" DateFormat="dd/MM/yyyy" Variant="Variant.Outlined" Margin="Margin.Dense" />
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="@(() => _showSem = false)">@L["Cancel"]</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveSem">@L["Save"]</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    private List<AcademicYear> _years = new();
+    private AcademicYear _year = new();
+    private Semester _sem = new();
+    private bool _showYear, _showSem;
+
+    protected override async Task OnInitializedAsync() => await Load();
+    private async Task Load()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        _years = await db.AcademicYears.Include(y => y.Semesters).AsNoTracking().OrderByDescending(y => y.StartDate).ToListAsync();
+    }
+    private void EditYear(AcademicYear? y)
+    {
+        var start = new DateTime(DateTime.Today.Year, 10, 1);
+        _year = y == null ? new AcademicYear { Name = $"{start.Year}-{start.Year + 1}", StartDate = start, EndDate = start.AddMonths(10).AddDays(-1) }
+            : new AcademicYear { Id = y.Id, Name = y.Name, StartDate = y.StartDate, EndDate = y.EndDate, IsCurrent = y.IsCurrent };
+        _showYear = true;
+    }
+    private void EditSem(Semester? s, int yearId)
+    {
+        _sem = s == null ? new Semester { AcademicYearId = yearId, Name = "Semester", StartDate = DateTime.Today, EndDate = DateTime.Today.AddMonths(4) }
+            : new Semester { Id = s.Id, AcademicYearId = s.AcademicYearId, Name = s.Name, StartDate = s.StartDate, EndDate = s.EndDate };
+        _showSem = true;
+    }
+    private async Task SaveYear()
+    {
+        if (string.IsNullOrWhiteSpace(_year.Name)) return;
+        await using var db = await DbFactory.CreateDbContextAsync();
+        if (_year.Id == 0) { _year.IsCurrent = !await db.AcademicYears.AnyAsync(); db.AcademicYears.Add(_year); } else db.AcademicYears.Update(_year);
+        await db.SaveChangesAsync(); _showYear = false; Snackbar.Add(L["Saved"], Severity.Success); await Load();
+    }
+    private async Task SaveSem()
+    {
+        if (string.IsNullOrWhiteSpace(_sem.Name)) return;
+        await using var db = await DbFactory.CreateDbContextAsync();
+        if (_sem.Id == 0) db.Semesters.Add(_sem); else db.Semesters.Update(_sem);
+        await db.SaveChangesAsync(); _showSem = false; Snackbar.Add(L["Saved"], Severity.Success); await Load();
+    }
+    private async Task SetCurrent(AcademicYear y)
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        foreach (var x in await db.AcademicYears.ToListAsync()) x.IsCurrent = x.Id == y.Id;
+        await db.SaveChangesAsync(); await Load();
+    }
+    private async Task DeleteYear(AcademicYear y)
+    {
+        if (await Dialogs.ShowMessageBox(L["Delete"], $"{L["Delete"]} {y.Name}?", yesText: L["Delete"], cancelText: L["Cancel"]) != true) return;
+        try { await using var db = await DbFactory.CreateDbContextAsync(); db.AcademicYears.Remove((await db.AcademicYears.FindAsync(y.Id))!); await db.SaveChangesAsync(); }
+        catch (DbUpdateException) { Snackbar.Add(L["Cannot delete: this record has related data. Change the status instead."], Severity.Error); }
+        await Load();
+    }
+    private async Task DeleteSem(Semester s)
+    {
+        try { await using var db = await DbFactory.CreateDbContextAsync(); db.Semesters.Remove((await db.Semesters.FindAsync(s.Id))!); await db.SaveChangesAsync(); }
+        catch (DbUpdateException) { Snackbar.Add(L["Cannot delete: this record has related data. Change the status instead."], Severity.Error); }
+        await Load();
+    }
+}

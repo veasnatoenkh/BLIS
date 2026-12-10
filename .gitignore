@@ -1,0 +1,12 @@
+bin/
+obj/
+.vs/
+.vscode/
+*.user
+*.db
+*.db-shm
+*.db-wal
+Backups/
+**/wwwroot/uploads/
+appsettings.Production.json
+appsettings.Local.json

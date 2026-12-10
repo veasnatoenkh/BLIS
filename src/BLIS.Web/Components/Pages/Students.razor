@@ -1,0 +1,197 @@
+@page "/students"
+@inject IDbContextFactory<AppDbContext> DbFactory
+@inject ISnackbar Snackbar
+@inject IDialogService Dialogs
+@inject ExcelService Excel
+@inject BrowserService Browser
+@inject NumberService Numbers
+@inject FileStorageService Files
+@inject NavigationManager Nav
+
+<PageHeader Title="@L["Students"]" Subtitle="@($"{_filtered.Count()} / {_all.Count} {L["students"]}")">
+    <AuthorizeView Roles="@Roles.Admin">
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="@(() => Edit(null))">@L["Add student"]</MudButton>
+        <MudFileUpload T="IBrowserFile" Accept=".xlsx" FilesChanged="Import">
+            <ActivatorContent>
+                <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Filled.UploadFile">@L["Import Excel"]</MudButton>
+            </ActivatorContent>
+        </MudFileUpload>
+        <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.Description" OnClick="Template">@L["Template"]</MudButton>
+        <MudButton Variant="Variant.Outlined" Color="Color.Success" StartIcon="@Icons.Material.Filled.Download" OnClick="Export">Excel</MudButton>
+    </AuthorizeView>
+</PageHeader>
+
+<MudPaper Class="pa-3 mb-3 card" Elevation="1">
+    <MudGrid Spacing="2">
+        <MudItem xs="12" sm="5">
+            <MudTextField @bind-Value="_search" Placeholder="@L["Search name, code, phone..."]" Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search" Immediate="true" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true" />
+        </MudItem>
+        <MudItem xs="6" sm="4">
+            <MudSelect T="int?" @bind-Value="_classFilter" Label="@L["Class"]" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true">
+                @foreach (var c in _classes) { <MudSelectItem T="int?" Value="@c.Id">@c.Name</MudSelectItem> }
+            </MudSelect>
+        </MudItem>
+        <MudItem xs="6" sm="3">
+            <MudSelect T="StudentStatus?" @bind-Value="_statusFilter" Label="@L["Status"]" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true">
+                @foreach (var s in Enum.GetValues<StudentStatus>()) { <MudSelectItem T="StudentStatus?" Value="@s">@L.E(s)</MudSelectItem> }
+            </MudSelect>
+        </MudItem>
+    </MudGrid>
+</MudPaper>
+
+<MudTable Items="_filtered" Hover="true" Dense="true" Elevation="1" Loading="_loading" RowsPerPage="25" Breakpoint="Breakpoint.Sm" OnRowClick="RowClick" T="Student" RowStyle="cursor:pointer">
+    <HeaderContent>
+        <MudTh></MudTh>
+        <MudTh><MudTableSortLabel SortBy="new Func<Student, object>(x => x.StudentCode)">@L["Code"]</MudTableSortLabel></MudTh>
+        <MudTh><MudTableSortLabel SortBy="new Func<Student, object>(x => x.NameKh + x.LastName)">@L["Name"]</MudTableSortLabel></MudTh>
+        <MudTh>@L["Gender"]</MudTh>
+        <MudTh><MudTableSortLabel SortBy="new Func<Student, object>(x => x.Class?.Name ?? string.Empty)">@L["Class"]</MudTableSortLabel></MudTh>
+        <MudTh>@L["Parent phone"]</MudTh>
+        <MudTh>@L["Status"]</MudTh>
+        <MudTh></MudTh>
+    </HeaderContent>
+    <RowTemplate>
+        <MudTd>
+            @if (!string.IsNullOrEmpty(context.PhotoPath)) { <MudAvatar Size="Size.Small"><MudImage Src="@context.PhotoPath" /></MudAvatar> }
+            else { <MudAvatar Size="Size.Small" Color="@(context.Gender == Gender.Female ? Color.Secondary : Color.Primary)">@context.FirstName[..1]</MudAvatar> }
+        </MudTd>
+        <MudTd DataLabel="@L["Code"]"><b>@context.StudentCode</b></MudTd>
+        <MudTd DataLabel="@L["Name"]">
+            <div>@context.NameKh</div>
+            <div class="mud-text-secondary" style="font-size:.85rem">@context.FullName</div>
+        </MudTd>
+        <MudTd DataLabel="@L["Gender"]">@L.E(context.Gender)</MudTd>
+        <MudTd DataLabel="@L["Class"]">@context.Class?.Name</MudTd>
+        <MudTd DataLabel="@L["Parent phone"]">@context.ParentPhone</MudTd>
+        <MudTd DataLabel="@L["Status"]"><StatusChip Text="@L.E(context.Status)" Color="@(context.Status == StudentStatus.Active ? Color.Success : Color.Default)" /></MudTd>
+        <MudTd>
+            <AuthorizeView Roles="@Roles.Admin" Context="auth">
+                <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" OnClick="@(() => Edit(context))" />
+                <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" Color="Color.Error" OnClick="@(() => Delete(context))" />
+            </AuthorizeView>
+        </MudTd>
+    </RowTemplate>
+    <PagerContent><MudTablePager RowsPerPageString="@L["Rows per page"]" /></PagerContent>
+</MudTable>
+
+<MudDialog @bind-Visible="_show" Options="new DialogOptions { MaxWidth = MaxWidth.Medium, FullWidth = true }">
+    <TitleContent><MudText Typo="Typo.h6">@(_edit.Id == 0 ? L["Add student"] : L["Edit student"])</MudText></TitleContent>
+    <DialogContent>
+        <StudentForm Model="_edit" Classes="_classes" />
+        <div class="d-flex align-center gap-3 mt-3">
+            @if (!string.IsNullOrEmpty(_edit.PhotoPath)) { <MudAvatar Size="Size.Large"><MudImage Src="@_edit.PhotoPath" /></MudAvatar> }
+            <MudFileUpload T="IBrowserFile" Accept="image/*" FilesChanged="UploadPhoto">
+                <ActivatorContent>
+                    <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.PhotoCamera">@L["Upload photo"]</MudButton>
+                </ActivatorContent>
+            </MudFileUpload>
+        </div>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="@(() => _show = false)">@L["Cancel"]</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="Save">@L["Save"]</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    private List<Student> _all = new();
+    private List<SchoolClass> _classes = new();
+    private string _search = "";
+    private int? _classFilter;
+    private StudentStatus? _statusFilter = StudentStatus.Active;
+    private bool _loading = true, _show;
+    private Student _edit = new();
+
+    private IEnumerable<Student> _filtered => _all.Where(s =>
+        (_classFilter == null || s.ClassId == _classFilter) &&
+        (_statusFilter == null || s.Status == _statusFilter) &&
+        (string.IsNullOrWhiteSpace(_search) || $"{s.StudentCode} {s.NameKh} {s.FirstName} {s.LastName} {s.Phone} {s.ParentPhone}".Contains(_search.Trim(), StringComparison.OrdinalIgnoreCase)));
+
+    protected override async Task OnInitializedAsync() => await Load();
+    private void RowClick(TableRowClickEventArgs<Student> e) { if (e.Item != null) Nav.NavigateTo($"/students/{e.Item.Id}"); }
+
+    private async Task Load()
+    {
+        _loading = true;
+        await using var db = await DbFactory.CreateDbContextAsync();
+        _all = await db.Students.Include(s => s.Class).AsNoTracking().OrderBy(s => s.StudentCode).ToListAsync();
+        _classes = await db.Classes.AsNoTracking().OrderBy(c => c.Name).ToListAsync();
+        _loading = false;
+    }
+
+    private async Task Edit(Student? s)
+    {
+        _edit = s == null ? new Student { StudentCode = await Numbers.NextStudentCodeAsync(), ClassId = _classFilter } : Clone(s);
+        _show = true;
+    }
+
+    private static Student Clone(Student s) => new()
+    {
+        Id = s.Id, StudentCode = s.StudentCode, FirstName = s.FirstName, LastName = s.LastName, NameKh = s.NameKh, Gender = s.Gender,
+        DateOfBirth = s.DateOfBirth, Phone = s.Phone, ParentName = s.ParentName, ParentPhone = s.ParentPhone, Address = s.Address,
+        PhotoPath = s.PhotoPath, ClassId = s.ClassId, Status = s.Status, EnrolledDate = s.EnrolledDate
+    };
+
+    private async Task UploadPhoto(IBrowserFile file)
+    {
+        await using var stream = file.OpenReadStream(5 * 1024 * 1024);
+        _edit.PhotoPath = await Files.SaveAsync(stream, "students", Path.GetExtension(file.Name));
+    }
+
+    private async Task Save()
+    {
+        if (string.IsNullOrWhiteSpace(_edit.FirstName) || string.IsNullOrWhiteSpace(_edit.LastName) || string.IsNullOrWhiteSpace(_edit.StudentCode))
+        {
+            Snackbar.Add(L["Please fill in the required fields"], Severity.Warning);
+            return;
+        }
+        await using var db = await DbFactory.CreateDbContextAsync();
+        if (await db.Students.AnyAsync(x => x.StudentCode == _edit.StudentCode && x.Id != _edit.Id))
+        {
+            Snackbar.Add(L["Student code already exists"], Severity.Warning);
+            return;
+        }
+        if (_edit.Id == 0) db.Students.Add(_edit);
+        else db.Students.Update(_edit);
+        await db.SaveChangesAsync();
+        _show = false;
+        Snackbar.Add(L["Saved"], Severity.Success);
+        await Load();
+    }
+
+    private async Task Delete(Student s)
+    {
+        if (await Dialogs.ShowMessageBox(L["Delete"], $"{L["Delete"]} {s.Display}?", yesText: L["Delete"], cancelText: L["Cancel"]) != true) return;
+        try
+        {
+            await using var db = await DbFactory.CreateDbContextAsync();
+            db.Students.Remove(await db.Students.FindAsync(s.Id) ?? throw new InvalidOperationException());
+            await db.SaveChangesAsync();
+            Snackbar.Add(L["Deleted"], Severity.Success);
+        }
+        catch (DbUpdateException)
+        {
+            Snackbar.Add(L["Cannot delete: this record has related data. Change the status instead."], Severity.Error);
+        }
+        await Load();
+    }
+
+    private async Task Import(IBrowserFile file)
+    {
+        try
+        {
+            await using var stream = file.OpenReadStream(20 * 1024 * 1024);
+            var (count, errors) = await Excel.ImportStudentsAsync(stream);
+            Snackbar.Add($"{L["Imported"]}: {count}", Severity.Success);
+            foreach (var e in errors.Take(5)) Snackbar.Add(e, Severity.Warning);
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add(ex.Message, Severity.Error);
+        }
+        await Load();
+    }
+
+    private async Task Template() => await Browser.DownloadAsync("BLIS_student_import_template.xlsx", Excel.StudentImportTemplate(), ExcelService.Mime);
+    private async Task Export() => await Browser.DownloadAsync($"BLIS_students_{DateTime.Now:yyyyMMdd}.xlsx", await Excel.ExportAsync("students"), ExcelService.Mime);
+}

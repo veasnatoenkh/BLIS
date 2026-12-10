@@ -1,0 +1,58 @@
+@page "/subjects"
+@attribute [Authorize(Roles = Roles.Admin)]
+@inject IDbContextFactory<AppDbContext> DbFactory
+@inject ISnackbar Snackbar
+@inject IDialogService Dialogs
+
+<PageHeader Title="@L["Subjects"]">
+    <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="@(() => Edit(null))">@L["Add"]</MudButton>
+</PageHeader>
+
+<MudTable Items="_list" Hover="true" Dense="true" Elevation="1" Breakpoint="Breakpoint.Xs">
+    <HeaderContent><MudTh>@L["Code"]</MudTh><MudTh>@L["Name"]</MudTh><MudTh>@L["Khmer name"]</MudTh><MudTh></MudTh></HeaderContent>
+    <RowTemplate>
+        <MudTd DataLabel="@L["Code"]">@context.Code</MudTd>
+        <MudTd DataLabel="@L["Name"]">@context.Name</MudTd>
+        <MudTd DataLabel="@L["Khmer name"]">@context.NameKh</MudTd>
+        <MudTd>
+            <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" OnClick="@(() => Edit(context))" />
+            <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" Color="Color.Error" OnClick="@(() => Delete(context))" />
+        </MudTd>
+    </RowTemplate>
+</MudTable>
+
+<MudDialog @bind-Visible="_show" Options="new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true }">
+    <TitleContent><MudText Typo="Typo.h6">@L["Subject"]</MudText></TitleContent>
+    <DialogContent>
+        <MudTextField @bind-Value="_edit.Code" Label="@L["Code"]" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-2" />
+        <MudTextField @bind-Value="_edit.Name" Label="@($"{L["Name"]} (English) *")" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-2" />
+        <MudTextField @bind-Value="_edit.NameKh" Label="@L["Khmer name"]" Variant="Variant.Outlined" Margin="Margin.Dense" />
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="@(() => _show = false)">@L["Cancel"]</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="Save">@L["Save"]</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    private List<Subject> _list = new();
+    private Subject _edit = new();
+    private bool _show;
+    protected override async Task OnInitializedAsync() => await Load();
+    private async Task Load() { await using var db = await DbFactory.CreateDbContextAsync(); _list = await db.Subjects.AsNoTracking().OrderBy(s => s.Name).ToListAsync(); }
+    private void Edit(Subject? s) { _edit = s == null ? new() : new Subject { Id = s.Id, Code = s.Code, Name = s.Name, NameKh = s.NameKh }; _show = true; }
+    private async Task Save()
+    {
+        if (string.IsNullOrWhiteSpace(_edit.Name)) { Snackbar.Add(L["Please fill in the required fields"], Severity.Warning); return; }
+        await using var db = await DbFactory.CreateDbContextAsync();
+        if (_edit.Id == 0) db.Subjects.Add(_edit); else db.Subjects.Update(_edit);
+        await db.SaveChangesAsync(); _show = false; Snackbar.Add(L["Saved"], Severity.Success); await Load();
+    }
+    private async Task Delete(Subject s)
+    {
+        if (await Dialogs.ShowMessageBox(L["Delete"], $"{L["Delete"]} {s.Name}?", yesText: L["Delete"], cancelText: L["Cancel"]) != true) return;
+        try { await using var db = await DbFactory.CreateDbContextAsync(); db.Subjects.Remove((await db.Subjects.FindAsync(s.Id))!); await db.SaveChangesAsync(); }
+        catch (DbUpdateException) { Snackbar.Add(L["Cannot delete: this record has related data. Change the status instead."], Severity.Error); }
+        await Load();
+    }
+}

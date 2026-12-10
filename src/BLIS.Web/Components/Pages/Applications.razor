@@ -1,0 +1,176 @@
+@page "/applications"
+@attribute [Authorize(Roles = Roles.Admin)]
+@inject IDbContextFactory<AppDbContext> DbFactory
+@inject ISnackbar Snackbar
+@inject NumberService Numbers
+@inject NotificationService Notify
+@inject ICurrentUser Me
+@inject NavigationManager Nav
+
+<PageHeader Title="@L["Enrollment"]" Subtitle="@L["Applications are reviewed and approved to become students"]">
+    <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Link" Href="/apply" Target="_blank">@L["Public application form"]</MudButton>
+    <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="New">@L["New application"]</MudButton>
+</PageHeader>
+
+<MudTabs Rounded="true" Class="mb-3" ActivePanelIndexChanged="@(async i => { _status = (ApplicationStatus)i; await Load(); })">
+    <MudTabPanel Text="@($"{L["Pending"]} ({_counts.GetValueOrDefault(ApplicationStatus.Pending)})")" />
+    <MudTabPanel Text="@L["Approved"]" />
+    <MudTabPanel Text="@L["Rejected"]" />
+</MudTabs>
+
+<MudTable Items="_list" Hover="true" Dense="true" Elevation="1" Breakpoint="Breakpoint.Sm">
+    <HeaderContent>
+        <MudTh>@L["Date"]</MudTh><MudTh>@L["Name"]</MudTh><MudTh>@L["Gender"]</MudTh><MudTh>@L["Parent phone"]</MudTh>
+        <MudTh>@L["Class"] / @L["Course"]</MudTh><MudTh>@L["Note"]</MudTh><MudTh></MudTh>
+    </HeaderContent>
+    <RowTemplate>
+        <MudTd DataLabel="@L["Date"]">@L.Date(context.AppliedAt)</MudTd>
+        <MudTd DataLabel="@L["Name"]"><b>@context.NameKh</b> <span class="mud-text-secondary">@context.LastName @context.FirstName</span></MudTd>
+        <MudTd DataLabel="@L["Gender"]">@L.E(context.Gender)</MudTd>
+        <MudTd DataLabel="@L["Parent phone"]">@context.ParentPhone @context.Phone</MudTd>
+        <MudTd DataLabel="@L["Class"]">@context.DesiredClass?.Name @context.Course?.Name</MudTd>
+        <MudTd DataLabel="@L["Note"]">@context.Note</MudTd>
+        <MudTd>
+            @if (context.Status == ApplicationStatus.Pending)
+            {
+                <MudButton Size="Size.Small" Variant="Variant.Filled" Color="Color.Success" StartIcon="@Icons.Material.Filled.Check" OnClick="@(() => OpenApprove(context))">@L["Approve"]</MudButton>
+                <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Error" OnClick="@(() => Reject(context))">@L["Reject"]</MudButton>
+            }
+            else if (context.StudentId != null)
+            {
+                <MudButton Size="Size.Small" Href="@($"/students/{context.StudentId}")">@L["View student"]</MudButton>
+            }
+        </MudTd>
+    </RowTemplate>
+    <NoRecordsContent><MudText Class="pa-4">@L["No records"]</MudText></NoRecordsContent>
+</MudTable>
+
+<MudDialog @bind-Visible="_showNew">
+    <TitleContent><MudText Typo="Typo.h6">@L["New application"]</MudText></TitleContent>
+    <DialogContent>
+        <ApplicationForm Model="_new" Classes="_classes" Courses="_coursesList" />
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="@(() => _showNew = false)">@L["Cancel"]</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveNew">@L["Save"]</MudButton>
+    </DialogActions>
+</MudDialog>
+
+<MudDialog @bind-Visible="_showApprove">
+    <TitleContent><MudText Typo="Typo.h6">@L["Approve"]: @_approve?.NameKh @_approve?.LastName @_approve?.FirstName</MudText></TitleContent>
+    <DialogContent>
+        <MudTextField @bind-Value="_code" Label="@L["Student code"]" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-2" />
+        <MudSelect T="int?" @bind-Value="_classId" Label="@L["Class"]" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true" Class="mb-2">
+            @foreach (var c in _classes) { <MudSelectItem T="int?" Value="@c.Id">@c.Name</MudSelectItem> }
+        </MudSelect>
+        <MudSelect T="int?" @bind-Value="_courseId" Label="@L["Course"]" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true" Class="mb-2">
+            @foreach (var c in _coursesList) { <MudSelectItem T="int?" Value="@c.Id">@c.Name (@L.Money(c.Price))</MudSelectItem> }
+        </MudSelect>
+        <MudCheckBox @bind-Value="_createFee" Label="@L["Create course fee automatically"]" Color="Color.Primary" />
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="@(() => _showApprove = false)">@L["Cancel"]</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Success" OnClick="Approve">@L["Approve"]</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    private ApplicationStatus _status = ApplicationStatus.Pending;
+    private List<EnrollmentApplication> _list = new();
+    private Dictionary<ApplicationStatus, int> _counts = new();
+    private List<SchoolClass> _classes = new();
+    private List<Course> _coursesList = new();
+    private bool _showNew, _showApprove, _createFee = true;
+    private EnrollmentApplication _new = new();
+    private EnrollmentApplication? _approve;
+    private string _code = "";
+    private int? _classId, _courseId;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        _classes = await db.Classes.OrderBy(c => c.Name).ToListAsync();
+        _coursesList = await db.Courses.Where(c => c.IsActive).OrderBy(c => c.Name).ToListAsync();
+        await Load();
+    }
+
+    private async Task Load()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        _list = await db.Applications.Include(a => a.DesiredClass).Include(a => a.Course).Where(a => a.Status == _status)
+            .OrderByDescending(a => a.AppliedAt).AsNoTracking().ToListAsync();
+        _counts = await db.Applications.GroupBy(a => a.Status).ToDictionaryAsync(g => g.Key, g => g.Count());
+    }
+
+    private void New() { _new = new EnrollmentApplication(); _showNew = true; }
+
+    private async Task SaveNew()
+    {
+        if (string.IsNullOrWhiteSpace(_new.FirstName) || string.IsNullOrWhiteSpace(_new.LastName)) { Snackbar.Add(L["Please fill in the required fields"], Severity.Warning); return; }
+        await using var db = await DbFactory.CreateDbContextAsync();
+        db.Applications.Add(_new);
+        await db.SaveChangesAsync();
+        await Notify.NewApplicationAsync(_new);
+        _showNew = false;
+        Snackbar.Add(L["Saved"], Severity.Success);
+        await Load();
+    }
+
+    private async Task OpenApprove(EnrollmentApplication a)
+    {
+        _approve = a;
+        _code = await Numbers.NextStudentCodeAsync();
+        _classId = a.DesiredClassId;
+        _courseId = a.CourseId;
+        _showApprove = true;
+    }
+
+    private async Task Approve()
+    {
+        if (_approve == null) return;
+        await using var db = await DbFactory.CreateDbContextAsync();
+        if (await db.Students.AnyAsync(s => s.StudentCode == _code)) { Snackbar.Add(L["Student code already exists"], Severity.Warning); return; }
+        var a = await db.Applications.FindAsync(_approve.Id);
+        if (a == null) return;
+        var s = new Student
+        {
+            StudentCode = _code, FirstName = a.FirstName, LastName = a.LastName, NameKh = a.NameKh, Gender = a.Gender,
+            DateOfBirth = a.DateOfBirth, Phone = a.Phone, ParentName = a.ParentName, ParentPhone = a.ParentPhone,
+            Address = a.Address, ClassId = _classId, EnrolledDate = DateTime.Today
+        };
+        db.Students.Add(s);
+        if (_courseId != null)
+        {
+            var course = await db.Courses.FindAsync(_courseId);
+            db.CourseEnrollments.Add(new CourseEnrollment { Student = s, CourseId = _courseId.Value });
+            if (_createFee && course != null && course.Price > 0)
+                db.Fees.Add(new Fee { Student = s, CourseId = course.Id, Description = $"{L["Course"]}: {course.Name}", Amount = course.Price, DueDate = DateTime.Today.AddDays(7) });
+        }
+        if (_classId != null)
+        {
+            var year = await db.AcademicYears.FirstOrDefaultAsync(y => y.IsCurrent);
+            db.StudentClassHistories.Add(new StudentClassHistory { Student = s, ToClassId = _classId, AcademicYearId = year?.Id, Result = PromotionResult.Promoted, Note = "Enrollment" });
+        }
+        await db.SaveChangesAsync();
+        a.Status = ApplicationStatus.Approved;
+        a.StudentId = s.Id;
+        a.ReviewedAt = DateTime.Now;
+        a.ReviewedBy = Me.UserName;
+        await db.SaveChangesAsync();
+        _showApprove = false;
+        Snackbar.Add($"{L["Approved"]}: {s.StudentCode}", Severity.Success);
+        await Load();
+    }
+
+    private async Task Reject(EnrollmentApplication app)
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var a = await db.Applications.FindAsync(app.Id);
+        if (a == null) return;
+        a.Status = ApplicationStatus.Rejected;
+        a.ReviewedAt = DateTime.Now;
+        a.ReviewedBy = Me.UserName;
+        await db.SaveChangesAsync();
+        await Load();
+    }
+}

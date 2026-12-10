@@ -1,0 +1,35 @@
+@page "/verify/{Code}"
+@layout Layout.PublicLayout
+@attribute [AllowAnonymous]
+@inject IDbContextFactory<AppDbContext> DbFactory
+
+<PageTitle>Verify - BLIS</PageTitle>
+<MudPaper Class="pa-6 card" Elevation="4" Style="max-width:480px;margin:auto">
+    @if (_loaded && _s == null)
+    {
+        <MudAlert Severity="Severity.Error">@L["Student not found"]</MudAlert>
+    }
+    else if (_s != null)
+    {
+        <div class="d-flex flex-column align-center">
+            @if (!string.IsNullOrEmpty(_s.PhotoPath)) { <MudImage Src="@_s.PhotoPath" Width="120" Height="150" ObjectFit="ObjectFit.Cover" Class="rounded-lg" /> }
+            <MudText Typo="Typo.h5" Class="mt-2">@_s.NameKh</MudText>
+            <MudText>@_s.FullName</MudText>
+            <MudText Typo="Typo.subtitle1"><b>@_s.StudentCode</b> · @_s.Class?.Name</MudText>
+            <MudChip T="string" Color="@(_s.Status == StudentStatus.Active ? Color.Success : Color.Error)" Variant="Variant.Filled">
+                @(_s.Status == StudentStatus.Active ? "✔ " + L["Valid student"] : L.E(_s.Status))
+            </MudChip>
+        </div>
+    }
+</MudPaper>
+@code {
+    [Parameter] public string Code { get; set; } = "";
+    private Student? _s;
+    private bool _loaded;
+    protected override async Task OnParametersSetAsync()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        _s = await db.Students.Include(s => s.Class).AsNoTracking().FirstOrDefaultAsync(s => s.StudentCode == Code);
+        _loaded = true;
+    }
+}

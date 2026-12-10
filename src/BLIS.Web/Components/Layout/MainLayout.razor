@@ -1,0 +1,111 @@
+@inherits LayoutComponentBase
+@inject BrowserService Browser
+@inject NavigationManager Nav
+@inject SettingsService Settings
+
+<MudThemeProvider Theme="BlisTheme.Theme" @bind-IsDarkMode="_dark" />
+<MudPopoverProvider />
+<MudDialogProvider MaxWidth="MaxWidth.Medium" FullWidth="true" CloseButton="true" />
+<MudSnackbarProvider />
+
+<MudLayout>
+    <MudAppBar Elevation="0" Dense="false" Class="blis-appbar">
+        <MudIconButton Icon="@Icons.Material.Filled.Menu" Color="Color.Inherit" Edge="Edge.Start" OnClick="@(() => _drawer = !_drawer)" />
+        <MudText Typo="Typo.h6" Class="ml-2 d-none d-sm-flex">@_school</MudText>
+        <MudSpacer />
+        <MudMenu AnchorOrigin="Origin.BottomRight" TransformOrigin="Origin.TopRight" Dense="true">
+            <ActivatorContent>
+                <MudButton Variant="Variant.Text" Color="Color.Inherit" StartIcon="@Icons.Material.Filled.Translate">@(L.IsKhmer ? "ខ្មែរ" : "EN")</MudButton>
+            </ActivatorContent>
+            <ChildContent>
+                <MudMenuItem OnClick="@(() => SetLang("km"))">🇰🇭 ភាសាខ្មែរ</MudMenuItem>
+                <MudMenuItem OnClick="@(() => SetLang("en"))">🇬🇧 English</MudMenuItem>
+            </ChildContent>
+        </MudMenu>
+        <MudTooltip Text="@L["Dark mode"]">
+            <MudIconButton Icon="@(_dark ? Icons.Material.Filled.LightMode : Icons.Material.Filled.DarkMode)" Color="Color.Inherit" OnClick="ToggleDark" />
+        </MudTooltip>
+        <AuthorizeView>
+            <MudMenu AnchorOrigin="Origin.BottomRight" TransformOrigin="Origin.TopRight">
+                <ActivatorContent>
+                    <MudAvatar Color="Color.Primary" Size="Size.Medium" Class="ml-2 cursor-pointer">@Initial(context.User)</MudAvatar>
+                </ActivatorContent>
+                <ChildContent>
+                    <div class="px-4 py-2">
+                        <MudText Typo="Typo.subtitle2">@context.User.FindFirst("FullName")?.Value</MudText>
+                        <MudText Typo="Typo.caption">@context.User.Identity?.Name · @(context.User.IsInRole(Roles.Admin) ? L["Admin"] : L["Teacher"])</MudText>
+                    </div>
+                    <MudDivider />
+                    <MudMenuItem Href="/profile" Icon="@Icons.Material.Filled.Person">@L["My account"]</MudMenuItem>
+                    <MudMenuItem OnClick="Logout" Icon="@Icons.Material.Filled.Logout">@L["Sign out"]</MudMenuItem>
+                </ChildContent>
+            </MudMenu>
+        </AuthorizeView>
+    </MudAppBar>
+
+    <MudDrawer @bind-Open="_drawer" ClipMode="DrawerClipMode.Never" Elevation="1" Variant="@DrawerVariant.Responsive" Class="blis-drawer">
+        <div class="blis-brand">
+            <span class="blis-brand-logo">🎓</span>
+            <div>
+                <div class="blis-brand-name">BLIS</div>
+                <div class="blis-brand-sub">@L["School Management"]</div>
+            </div>
+        </div>
+        <NavMenu />
+    </MudDrawer>
+
+    <MudMainContent>
+        <MudContainer MaxWidth="MaxWidth.ExtraExtraLarge" Class="py-4 px-3 px-sm-6">
+            @if (_ready)
+            {
+                @Body
+            }
+            else
+            {
+                <div class="d-flex justify-center pa-10"><MudProgressCircular Indeterminate Color="Color.Primary" /></div>
+            }
+        </MudContainer>
+    </MudMainContent>
+</MudLayout>
+
+<form id="logoutForm" method="post" action="/account/logout" style="display:none">
+    <AntiforgeryToken />
+</form>
+
+@code {
+    private bool _drawer = true;
+    private bool _dark;
+    private bool _ready;
+    private string _school = "";
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        L.Set(await Browser.GetAsync("blis.lang") ?? "km");
+        _dark = (await Browser.GetAsync("blis.dark")) == "1";
+        _school = L.IsKhmer ? await Settings.GetAsync(SettingsService.SchoolNameKh, "BLIS") : await Settings.GetAsync(SettingsService.SchoolName, "BLIS");
+        _ready = true;
+        StateHasChanged();
+    }
+
+    private async Task SetLang(string lang)
+    {
+        await Browser.SetAsync("blis.lang", lang);
+        Nav.NavigateTo(Nav.Uri, forceLoad: true);
+    }
+
+    private async Task ToggleDark()
+    {
+        _dark = !_dark;
+        await Browser.SetAsync("blis.dark", _dark ? "1" : "0");
+    }
+
+    private static string Initial(ClaimsPrincipal u)
+    {
+        var n = u.FindFirst("FullName")?.Value ?? u.Identity?.Name ?? "?";
+        return n.Length > 0 ? n[..1].ToUpperInvariant() : "?";
+    }
+
+    [Inject] private IJSRuntime JS { get; set; } = default!;
+    private async Task Logout() => await JS.InvokeVoidAsync("blis.submitForm", "logoutForm");
+}

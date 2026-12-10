@@ -1,0 +1,168 @@
+@page "/attendance"
+@inject IDbContextFactory<AppDbContext> DbFactory
+@inject ISnackbar Snackbar
+@inject ICurrentUser Me
+
+<PageHeader Title="@L["Attendance"]" Subtitle="@L["Click to mark each student, then save"]" />
+
+<MudPaper Class="pa-3 mb-3 card" Elevation="1">
+    <MudGrid Spacing="2">
+        <MudItem xs="12" sm="3">
+            <MudSelect T="string" Value="_mode" ValueChanged="@(async v => { _mode = v; _selectedId = null; _rows.Clear(); })" Label="@L["Type"]" Variant="Variant.Outlined" Margin="Margin.Dense">
+                <MudSelectItem T="string" Value="@("class")">@L["Class"]</MudSelectItem>
+                <MudSelectItem T="string" Value="@("course")">@L["Course"]</MudSelectItem>
+            </MudSelect>
+        </MudItem>
+        <MudItem xs="12" sm="5">
+            <MudSelect T="int?" Value="_selectedId" ValueChanged="@(async v => { _selectedId = v; await LoadRows(); })" Label="@(_mode == "class" ? L["Class"] : L["Course"])" Variant="Variant.Outlined" Margin="Margin.Dense">
+                @if (_mode == "class") { foreach (var c in _classes) { <MudSelectItem T="int?" Value="@c.Id">@c.Name</MudSelectItem> } }
+                else { foreach (var c in _courses) { <MudSelectItem T="int?" Value="@c.Id">@c.Name</MudSelectItem> } }
+            </MudSelect>
+        </MudItem>
+        <MudItem xs="12" sm="4">
+            <MudDatePicker Date="_date" DateChanged="@(async d => { _date = d ?? DateTime.Today; await LoadRows(); })" Label="@L["Date"]" DateFormat="dd/MM/yyyy" MaxDate="DateTime.Today" Variant="Variant.Outlined" Margin="Margin.Dense" />
+        </MudItem>
+    </MudGrid>
+</MudPaper>
+
+@if (_rows.Count > 0)
+{
+    <MudPaper Class="pa-3 mb-3 card d-flex flex-wrap gap-2 align-center" Elevation="1">
+        <MudChip T="string" Color="Color.Success" Variant="Variant.Outlined">@L["Present"]: @_rows.Count(r => r.Status == AttendanceStatus.Present)</MudChip>
+        <MudChip T="string" Color="Color.Error" Variant="Variant.Outlined">@L["Absent"]: @_rows.Count(r => r.Status == AttendanceStatus.Absent)</MudChip>
+        <MudChip T="string" Color="Color.Info" Variant="Variant.Outlined">@L["Permission"]: @_rows.Count(r => r.Status == AttendanceStatus.Permission)</MudChip>
+        <MudChip T="string" Color="Color.Warning" Variant="Variant.Outlined">@L["Late"]: @_rows.Count(r => r.Status == AttendanceStatus.Late)</MudChip>
+        <MudSpacer />
+        <MudButton Variant="Variant.Outlined" Color="Color.Success" StartIcon="@Icons.Material.Filled.DoneAll" OnClick="AllPresent">@L["Mark all present"]</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Save" OnClick="Save" Disabled="_saving">@L["Save"]</MudButton>
+    </MudPaper>
+
+    <MudTable Items="_rows" Dense="true" Hover="true" Elevation="1" Breakpoint="Breakpoint.None">
+        <HeaderContent>
+            <MudTh>#</MudTh><MudTh>@L["Student"]</MudTh><MudTh>@L["Status"]</MudTh><MudTh Class="d-none d-md-table-cell">@L["Note"]</MudTh>
+        </HeaderContent>
+        <RowTemplate>
+            <MudTd>@(_rows.IndexOf(context) + 1)</MudTd>
+            <MudTd>
+                <div><b>@context.Student.NameKh</b></div>
+                <div class="mud-text-secondary" style="font-size:.8rem">@context.Student.StudentCode · @context.Student.FullName</div>
+            </MudTd>
+            <MudTd>
+                <div class="d-flex flex-wrap gap-1">
+                    @foreach (var s in Enum.GetValues<AttendanceStatus>())
+                    {
+                        var st = s;
+                        <MudButton Size="Size.Small" Class="att-btn" Color="@StudentDetail.AttColor(st)"
+                                   Variant="@(context.Status == st ? Variant.Filled : Variant.Outlined)"
+                                   OnClick="@(() => context.Status = st)">@L.E(st)</MudButton>
+                    }
+                </div>
+            </MudTd>
+            <MudTd Class="d-none d-md-table-cell"><MudTextField @bind-Value="context.Note" Margin="Margin.Dense" Placeholder="@L["Note"]" /></MudTd>
+        </RowTemplate>
+    </MudTable>
+}
+else if (_selectedId != null)
+{
+    <MudAlert Severity="Severity.Info">@L["No students in this class/course"]</MudAlert>
+}
+
+@code {
+    [CascadingParameter] private Task<AuthenticationState> Auth { get; set; } = default!;
+    [SupplyParameterFromQuery(Name = "class")] public int? QClass { get; set; }
+    [SupplyParameterFromQuery(Name = "course")] public int? QCourse { get; set; }
+
+    private class Row { public Student Student = default!; public AttendanceStatus Status; public string Note = ""; }
+    private string _mode = "class";
+    private int? _selectedId;
+    private DateTime _date = DateTime.Today;
+    private List<SchoolClass> _classes = new();
+    private List<Course> _courses = new();
+    private List<Row> _rows = new();
+    private bool _saving;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var user = (await Auth).User;
+        await using var db = await DbFactory.CreateDbContextAsync();
+        if (user.IsInRole(Roles.Admin))
+        {
+            _classes = await db.Classes.OrderBy(c => c.Name).ToListAsync();
+            _courses = await db.Courses.Where(c => c.IsActive).OrderBy(c => c.Name).ToListAsync();
+        }
+        else
+        {
+            var tid = user.TeacherId();
+            var classIds = await db.Timetable.Where(t => t.TeacherId == tid && t.ClassId != null).Select(t => t.ClassId!.Value).Distinct().ToListAsync();
+            _classes = await db.Classes.Where(c => c.HomeroomTeacherId == tid || classIds.Contains(c.Id)).OrderBy(c => c.Name).ToListAsync();
+            _courses = await db.Courses.Where(c => c.IsActive && c.TeacherId == tid).OrderBy(c => c.Name).ToListAsync();
+        }
+        if (QCourse != null) { _mode = "course"; _selectedId = QCourse; }
+        else if (QClass != null) _selectedId = QClass;
+        else if (_classes.Count == 1) _selectedId = _classes[0].Id;
+        if (_selectedId != null) await LoadRows();
+    }
+
+    private async Task LoadRows()
+    {
+        _rows.Clear();
+        if (_selectedId == null) return;
+        await using var db = await DbFactory.CreateDbContextAsync();
+        List<Student> students;
+        List<AttendanceRecord> existing;
+        if (_mode == "class")
+        {
+            students = await db.Students.Where(s => s.ClassId == _selectedId && s.Status == StudentStatus.Active).OrderBy(s => s.StudentCode).ToListAsync();
+            existing = await db.Attendance.Where(a => a.ClassId == _selectedId && a.CourseId == null && a.Date == _date).ToListAsync();
+        }
+        else
+        {
+            students = await db.CourseEnrollments.Where(e => e.CourseId == _selectedId && e.Status == EnrollmentStatus.Active).Select(e => e.Student!).OrderBy(s => s.StudentCode).ToListAsync();
+            existing = await db.Attendance.Where(a => a.CourseId == _selectedId && a.Date == _date).ToListAsync();
+        }
+        // Approved student leave on this date defaults to Permission
+        var onLeave = await db.LeaveRequests.Where(l => l.StudentId != null && l.Status == LeaveStatus.Approved && l.FromDate <= _date && l.ToDate >= _date)
+            .Select(l => l.StudentId!.Value).ToListAsync();
+        foreach (var s in students)
+        {
+            var e = existing.FirstOrDefault(x => x.StudentId == s.Id);
+            _rows.Add(new Row
+            {
+                Student = s,
+                Status = e?.Status ?? (onLeave.Contains(s.Id) ? AttendanceStatus.Permission : AttendanceStatus.Present),
+                Note = e?.Note ?? ""
+            });
+        }
+    }
+
+    private void AllPresent() { foreach (var r in _rows) r.Status = AttendanceStatus.Present; }
+
+    private async Task Save()
+    {
+        _saving = true;
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var ids = _rows.Select(r => r.Student.Id).ToList();
+        var q = db.Attendance.Where(a => a.Date == _date && ids.Contains(a.StudentId));
+        q = _mode == "class" ? q.Where(a => a.ClassId == _selectedId && a.CourseId == null) : q.Where(a => a.CourseId == _selectedId);
+        var existing = await q.ToListAsync();
+        foreach (var r in _rows)
+        {
+            var e = existing.FirstOrDefault(x => x.StudentId == r.Student.Id);
+            if (e == null)
+            {
+                db.Attendance.Add(new AttendanceRecord
+                {
+                    StudentId = r.Student.Id, Date = _date, Status = r.Status, Note = r.Note ?? "", RecordedBy = Me.UserName,
+                    ClassId = _mode == "class" ? _selectedId : r.Student.ClassId, CourseId = _mode == "course" ? _selectedId : null
+                });
+            }
+            else if (e.Status != r.Status || e.Note != r.Note)
+            {
+                e.Status = r.Status; e.Note = r.Note ?? ""; e.RecordedBy = Me.UserName;
+            }
+        }
+        await db.SaveChangesAsync();
+        _saving = false;
+        Snackbar.Add(L["Attendance saved"], Severity.Success);
+    }
+}

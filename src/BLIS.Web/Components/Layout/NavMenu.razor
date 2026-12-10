@@ -1,0 +1,53 @@
+<MudNavMenu Bordered="false" Rounded="true" Margin="Margin.Dense" Color="Color.Primary" Class="pa-2">
+    <MudNavLink Href="/" Match="NavLinkMatch.All" Icon="@Icons.Material.Filled.Dashboard">@L["Dashboard"]</MudNavLink>
+
+    <AuthorizeView Roles="@Roles.Admin">
+        <MudText Typo="Typo.overline" Class="nav-section">@L["Students"]</MudText>
+        <MudNavLink Href="/applications" Icon="@Icons.Material.Filled.AssignmentInd">@L["Enrollment"]</MudNavLink>
+    </AuthorizeView>
+    <AuthorizeView>
+        <Authorized>
+            @if (!context.User.IsInRole(Roles.Admin))
+            {
+                <MudText Typo="Typo.overline" Class="nav-section">@L["Students"]</MudText>
+            }
+        </Authorized>
+    </AuthorizeView>
+    <MudNavLink Href="/students" Icon="@Icons.Material.Filled.School">@L["Students"]</MudNavLink>
+    <AuthorizeView Roles="@Roles.Admin">
+        <MudNavLink Href="/promotion" Icon="@Icons.Material.Filled.TrendingUp">@L["Promotion"]</MudNavLink>
+        <MudNavLink Href="/id-cards" Icon="@Icons.Material.Filled.QrCode2">@L["ID cards"]</MudNavLink>
+    </AuthorizeView>
+
+    <MudText Typo="Typo.overline" Class="nav-section">@L["Academics"]</MudText>
+    <MudNavLink Href="/attendance" Icon="@Icons.Material.Filled.FactCheck">@L["Attendance"]</MudNavLink>
+    <MudNavLink Href="/attendance/report" Icon="@Icons.Material.Filled.Insights">@L["Attendance report"]</MudNavLink>
+    <MudNavLink Href="/timetable" Icon="@Icons.Material.Filled.CalendarMonth">@L["Timetable"]</MudNavLink>
+    <MudNavLink Href="/exams" Icon="@Icons.Material.Filled.Grading">@L["Exams & grades"]</MudNavLink>
+    <MudNavLink Href="/courses" Icon="@Icons.Material.Filled.MenuBook">@L["Courses"]</MudNavLink>
+    <AuthorizeView Roles="@Roles.Admin">
+        <MudNavLink Href="/classes" Icon="@Icons.Material.Filled.MeetingRoom">@L["Classes"]</MudNavLink>
+        <MudNavLink Href="/subjects" Icon="@Icons.Material.Filled.LibraryBooks">@L["Subjects"]</MudNavLink>
+        <MudNavLink Href="/academic-years" Icon="@Icons.Material.Filled.DateRange">@L["Academic years"]</MudNavLink>
+
+        <MudText Typo="Typo.overline" Class="nav-section">@L["Staff"]</MudText>
+        <MudNavLink Href="/teachers" Icon="@Icons.Material.Filled.Badge">@L["Teachers"]</MudNavLink>
+        <MudNavLink Href="/salary" Icon="@Icons.Material.Filled.Payments">@L["Salary & hours"]</MudNavLink>
+
+        <MudText Typo="Typo.overline" Class="nav-section">@L["Finance"]</MudText>
+        <MudNavLink Href="/fees" Icon="@Icons.Material.Filled.RequestQuote">@L["Tuition fees"]</MudNavLink>
+        <MudNavLink Href="/finance" Icon="@Icons.Material.Filled.AccountBalanceWallet">@L["Income & expenses"]</MudNavLink>
+    </AuthorizeView>
+
+    <MudText Typo="Typo.overline" Class="nav-section">@L["Communication"]</MudText>
+    <MudNavLink Href="/leave" Icon="@Icons.Material.Filled.EventBusy">@L["Leave requests"]</MudNavLink>
+    <MudNavLink Href="/announcements" Icon="@Icons.Material.Filled.Campaign">@L["Announcements"]</MudNavLink>
+
+    <AuthorizeView Roles="@Roles.Admin">
+        <MudText Typo="Typo.overline" Class="nav-section">@L["System"]</MudText>
+        <MudNavLink Href="/reports" Icon="@Icons.Material.Filled.Assessment">@L["Reports & export"]</MudNavLink>
+        <MudNavLink Href="/users" Icon="@Icons.Material.Filled.ManageAccounts">@L["Users"]</MudNavLink>
+        <MudNavLink Href="/audit" Icon="@Icons.Material.Filled.History">@L["Audit log"]</MudNavLink>
+        <MudNavLink Href="/settings" Icon="@Icons.Material.Filled.Settings">@L["Settings"]</MudNavLink>
+    </AuthorizeView>
+</MudNavMenu>

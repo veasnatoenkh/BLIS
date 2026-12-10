@@ -1,0 +1,33 @@
+@page "/account/login"
+@layout Layout.StaticLayout
+@attribute [AllowAnonymous]
+
+<PageTitle>BLIS - Login</PageTitle>
+
+<div class="login-card">
+    <div class="login-logo">🎓</div>
+    <h1>BLIS</h1>
+    <p class="login-sub">ប្រព័ន្ធគ្រប់គ្រងសាលា<br />School Management System</p>
+
+    @if (Error)
+    {
+        <div class="login-error">ឈ្មោះអ្នកប្រើ ឬពាក្យសម្ងាត់មិនត្រឹមត្រូវ<br />Invalid username or password</div>
+    }
+
+    <form method="post" action="/account/login">
+        <AntiforgeryToken />
+        <input type="hidden" name="returnUrl" value="@ReturnUrl" />
+        <label for="username">ឈ្មោះអ្នកប្រើ / Username</label>
+        <input id="username" name="username" autocomplete="username" required autofocus />
+        <label for="password">ពាក្យសម្ងាត់ / Password</label>
+        <input id="password" name="password" type="password" autocomplete="current-password" required />
+        <button type="submit">ចូល / Sign in</button>
+    </form>
+    <a class="login-link" href="/apply">📝 ដាក់ពាក្យចុះឈ្មោះចូលរៀន / Apply for enrollment</a>
+</div>
+
+@code {
+    [SupplyParameterFromQuery] public string? ReturnUrl { get; set; }
+    [SupplyParameterFromQuery(Name = "error")] public string? ErrorFlag { get; set; }
+    private bool Error => !string.IsNullOrEmpty(ErrorFlag);
+}

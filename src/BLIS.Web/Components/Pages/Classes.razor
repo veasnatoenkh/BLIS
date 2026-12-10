@@ -1,0 +1,93 @@
+@page "/classes"
+@attribute [Authorize(Roles = Roles.Admin)]
+@inject IDbContextFactory<AppDbContext> DbFactory
+@inject ISnackbar Snackbar
+@inject IDialogService Dialogs
+
+<PageHeader Title="@L["Classes"]">
+    <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="@(() => Edit(null))">@L["Add class"]</MudButton>
+</PageHeader>
+
+<MudGrid Spacing="3">
+    @foreach (var c in _list)
+    {
+        <MudItem xs="12" sm="6" md="4" lg="3">
+            <MudCard Elevation="1" Class="card">
+                <MudCardHeader>
+                    <CardHeaderAvatar><MudAvatar Color="Color.Primary">@c.Name[..1]</MudAvatar></CardHeaderAvatar>
+                    <CardHeaderContent>
+                        <MudText Typo="Typo.h6">@c.Name</MudText>
+                        <MudText Typo="Typo.caption">@c.AcademicYear?.Name · @L["Room"] @c.Room</MudText>
+                    </CardHeaderContent>
+                    <CardHeaderActions>
+                        <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" OnClick="@(() => Edit(c))" />
+                        <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" Color="Color.Error" OnClick="@(() => Delete(c))" />
+                    </CardHeaderActions>
+                </MudCardHeader>
+                <MudCardContent Class="pt-0">
+                    <MudText Typo="Typo.body2">👩‍🏫 @L["Homeroom teacher"]: @(c.HomeroomTeacher?.Display ?? "—")</MudText>
+                    <MudText Typo="Typo.body2">👨‍🎓 @L["Students"]: <b>@c.Students.Count(s => s.Status == StudentStatus.Active)</b></MudText>
+                </MudCardContent>
+                <MudCardActions>
+                    <MudButton Size="Size.Small" Href="@($"/attendance?class={c.Id}")">@L["Attendance"]</MudButton>
+                    <MudButton Size="Size.Small" Href="@($"/timetable?class={c.Id}")">@L["Timetable"]</MudButton>
+                </MudCardActions>
+            </MudCard>
+        </MudItem>
+    }
+</MudGrid>
+
+<MudDialog @bind-Visible="_show" Options="new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true }">
+    <TitleContent><MudText Typo="Typo.h6">@L["Class"]</MudText></TitleContent>
+    <DialogContent>
+        <MudTextField @bind-Value="_edit.Name" Label="@($"{L["Name"]} *")" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-2" />
+        <MudTextField @bind-Value="_edit.GradeLevel" Label="@L["Grade level"]" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-2" />
+        <MudTextField @bind-Value="_edit.Room" Label="@L["Room"]" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-2" />
+        <MudSelect T="int?" @bind-Value="_edit.AcademicYearId" Label="@L["Academic year"]" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true" Class="mb-2">
+            @foreach (var y in _years) { <MudSelectItem T="int?" Value="@y.Id">@y.Name</MudSelectItem> }
+        </MudSelect>
+        <MudSelect T="int?" @bind-Value="_edit.HomeroomTeacherId" Label="@L["Homeroom teacher"]" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true">
+            @foreach (var t in _teachers) { <MudSelectItem T="int?" Value="@t.Id">@t.Display</MudSelectItem> }
+        </MudSelect>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="@(() => _show = false)">@L["Cancel"]</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="Save">@L["Save"]</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    private List<SchoolClass> _list = new();
+    private List<AcademicYear> _years = new();
+    private List<Teacher> _teachers = new();
+    private SchoolClass _edit = new();
+    private bool _show;
+    protected override async Task OnInitializedAsync() => await Load();
+    private async Task Load()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        _list = await db.Classes.Include(c => c.AcademicYear).Include(c => c.HomeroomTeacher).Include(c => c.Students).AsNoTracking().OrderBy(c => c.Name).ToListAsync();
+        _years = await db.AcademicYears.AsNoTracking().OrderByDescending(y => y.StartDate).ToListAsync();
+        _teachers = await db.Teachers.Where(t => t.IsActive).AsNoTracking().OrderBy(t => t.FullName).ToListAsync();
+    }
+    private void Edit(SchoolClass? c)
+    {
+        _edit = c == null ? new SchoolClass { AcademicYearId = _years.FirstOrDefault(y => y.IsCurrent)?.Id }
+            : new SchoolClass { Id = c.Id, Name = c.Name, GradeLevel = c.GradeLevel, Room = c.Room, AcademicYearId = c.AcademicYearId, HomeroomTeacherId = c.HomeroomTeacherId };
+        _show = true;
+    }
+    private async Task Save()
+    {
+        if (string.IsNullOrWhiteSpace(_edit.Name)) { Snackbar.Add(L["Please fill in the required fields"], Severity.Warning); return; }
+        await using var db = await DbFactory.CreateDbContextAsync();
+        if (_edit.Id == 0) db.Classes.Add(_edit); else db.Classes.Update(_edit);
+        await db.SaveChangesAsync(); _show = false; Snackbar.Add(L["Saved"], Severity.Success); await Load();
+    }
+    private async Task Delete(SchoolClass c)
+    {
+        if (await Dialogs.ShowMessageBox(L["Delete"], $"{L["Delete"]} {c.Name}?", yesText: L["Delete"], cancelText: L["Cancel"]) != true) return;
+        try { await using var db = await DbFactory.CreateDbContextAsync(); db.Classes.Remove((await db.Classes.FindAsync(c.Id))!); await db.SaveChangesAsync(); }
+        catch (DbUpdateException) { Snackbar.Add(L["Cannot delete: this record has related data. Change the status instead."], Severity.Error); }
+        await Load();
+    }
+}

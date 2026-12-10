@@ -1,0 +1,37 @@
+@inherits LayoutComponentBase
+@inject BrowserService Browser
+
+<MudThemeProvider Theme="BlisTheme.Theme" IsDarkMode="false" />
+<MudPopoverProvider />
+<MudDialogProvider />
+<MudSnackbarProvider />
+
+<div class="public-bg">
+    <MudContainer MaxWidth="MaxWidth.Medium" Class="py-6">
+        <div class="d-flex justify-end mb-2">
+            <MudButtonGroup Size="Size.Small" Variant="Variant.Outlined" Color="Color.Primary">
+                <MudButton OnClick="@(() => SetLang("km"))">ខ្មែរ</MudButton>
+                <MudButton OnClick="@(() => SetLang("en"))">EN</MudButton>
+            </MudButtonGroup>
+        </div>
+        @if (_ready) { @Body }
+    </MudContainer>
+</div>
+
+@code {
+    private bool _ready;
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        L.Set(await Browser.GetAsync("blis.lang") ?? "km");
+        _ready = true;
+        StateHasChanged();
+    }
+    private async Task SetLang(string lang)
+    {
+        L.Set(lang);
+        await Browser.SetAsync("blis.lang", lang);
+        _ready = false; StateHasChanged(); await Task.Yield();
+        _ready = true; StateHasChanged();
+    }
+}

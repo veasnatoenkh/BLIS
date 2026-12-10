@@ -1,0 +1,154 @@
+@page "/salary"
+@attribute [Authorize(Roles = Roles.Admin)]
+@inject IDbContextFactory<AppDbContext> DbFactory
+@inject ISnackbar Snackbar
+@inject BrowserService Browser
+
+<PageHeader Title="@L["Salary & hours"]" Subtitle="@L["Teaching hours and monthly salary"]">
+    <MudTextField T="string" @bind-Value="_month" Label="@L["Month"]" InputType="InputType.Month" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width:180px" TextChanged="@(async _ => await Load())" />
+    <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Print" OnClick="@(() => Browser.PrintAsync())">@L["Print / PDF"]</MudButton>
+</PageHeader>
+
+<MudTabs Rounded="true" ApplyEffectsToContainer="true" PanelClass="pt-3">
+    <MudTabPanel Text="@L["Payroll"]" Icon="@Icons.Material.Filled.Payments">
+        <MudTable Items="_payroll" Dense="true" Hover="true" Elevation="1" Breakpoint="Breakpoint.Sm">
+            <HeaderContent>
+                <MudTh>@L["Teacher"]</MudTh><MudTh>@L["Base salary"]</MudTh><MudTh>@L["Hours"]</MudTh><MudTh>@L["Hourly rate"]</MudTh>
+                <MudTh>@L["Bonus"]</MudTh><MudTh>@L["Deduction"]</MudTh><MudTh>@L["Total"]</MudTh><MudTh>@L["Status"]</MudTh>
+            </HeaderContent>
+            <RowTemplate>
+                <MudTd DataLabel="@L["Teacher"]"><b>@context.Teacher.Display</b></MudTd>
+                <MudTd DataLabel="@L["Base salary"]">@L.Money(context.Base)</MudTd>
+                <MudTd DataLabel="@L["Hours"]">@context.Hours</MudTd>
+                <MudTd DataLabel="@L["Hourly rate"]">@L.Money(context.Rate)</MudTd>
+                <MudTd DataLabel="@L["Bonus"]">
+                    @if (context.Paid == null) { <MudNumericField @bind-Value="context.Bonus" Margin="Margin.Dense" Style="max-width:90px" HideSpinButtons="true" /> } else { @L.Money(context.Bonus) }
+                </MudTd>
+                <MudTd DataLabel="@L["Deduction"]">
+                    @if (context.Paid == null) { <MudNumericField @bind-Value="context.Deduction" Margin="Margin.Dense" Style="max-width:90px" HideSpinButtons="true" /> } else { @L.Money(context.Deduction) }
+                </MudTd>
+                <MudTd DataLabel="@L["Total"]"><b>@L.Money(context.Total)</b></MudTd>
+                <MudTd DataLabel="@L["Status"]">
+                    @if (context.Paid != null) { <StatusChip Text="@($"{L["Paid"]} {L.Date(context.Paid.PaidAt)}")" Color="Color.Success" /> }
+                    else { <MudButton Size="Size.Small" Variant="Variant.Filled" Color="Color.Success" Class="no-print" OnClick="@(() => Pay(context))">@L["Pay"]</MudButton> }
+                </MudTd>
+            </RowTemplate>
+            <FooterContent>
+                <MudTd colspan="6"><b>@L["Total"]</b></MudTd>
+                <MudTd><b>@L.Money(_payroll.Sum(p => p.Total))</b></MudTd>
+                <MudTd></MudTd>
+            </FooterContent>
+        </MudTable>
+    </MudTabPanel>
+    <MudTabPanel Text="@L["Teaching hours"]" Icon="@Icons.Material.Filled.Schedule">
+        <MudPaper Class="pa-3 mb-3 card d-flex flex-wrap gap-2 align-center no-print" Elevation="1">
+            <MudSelect T="int?" @bind-Value="_log.TeacherIdN" Label="@L["Teacher"]" Variant="Variant.Outlined" Margin="Margin.Dense" Style="min-width:220px">
+                @foreach (var t in _teachers) { <MudSelectItem T="int?" Value="@t.Id">@t.Display</MudSelectItem> }
+            </MudSelect>
+            <MudDatePicker @bind-Date="_log.Date" Label="@L["Date"]" DateFormat="dd/MM/yyyy" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width:160px" />
+            <MudNumericField @bind-Value="_log.Hours" Label="@L["Hours"]" Variant="Variant.Outlined" Margin="Margin.Dense" Min="0" Style="max-width:100px" />
+            <MudSelect T="int?" @bind-Value="_log.ClassId" Label="@L["Class"]" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true" Style="min-width:140px">
+                @foreach (var c in _classes) { <MudSelectItem T="int?" Value="@c.Id">@c.Name</MudSelectItem> }
+            </MudSelect>
+            <MudTextField @bind-Value="_log.Note" Label="@L["Note"]" Variant="Variant.Outlined" Margin="Margin.Dense" />
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="AddLog">@L["Add"]</MudButton>
+        </MudPaper>
+        <MudTable Items="_logs" Dense="true" Hover="true" Elevation="1" Breakpoint="Breakpoint.Sm">
+            <HeaderContent><MudTh>@L["Date"]</MudTh><MudTh>@L["Teacher"]</MudTh><MudTh>@L["Hours"]</MudTh><MudTh>@L["Class"]</MudTh><MudTh>@L["Note"]</MudTh><MudTh></MudTh></HeaderContent>
+            <RowTemplate>
+                <MudTd DataLabel="@L["Date"]">@L.Date(context.Date)</MudTd>
+                <MudTd DataLabel="@L["Teacher"]">@context.Teacher?.Display</MudTd>
+                <MudTd DataLabel="@L["Hours"]">@context.Hours</MudTd>
+                <MudTd DataLabel="@L["Class"]">@(context.Class?.Name ?? context.Course?.Name)</MudTd>
+                <MudTd DataLabel="@L["Note"]">@context.Note</MudTd>
+                <MudTd><MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" Color="Color.Error" OnClick="@(() => DeleteLog(context))" /></MudTd>
+            </RowTemplate>
+        </MudTable>
+    </MudTabPanel>
+</MudTabs>
+
+@code {
+    private class PayRow
+    {
+        public Teacher Teacher = default!;
+        public decimal Base, Hours, Rate, Bonus, Deduction;
+        public SalaryPayment? Paid;
+        public decimal Total => Paid?.Total ?? Base + Hours * Rate + Bonus - Deduction;
+    }
+    private class LogInput { public int? TeacherIdN; public DateTime? Date = DateTime.Today; public decimal Hours = 1; public int? ClassId; public string Note = ""; }
+
+    private string _month = DateTime.Today.ToString("yyyy-MM");
+    private List<PayRow> _payroll = new();
+    private List<TeachingLog> _logs = new();
+    private List<Teacher> _teachers = new();
+    private List<SchoolClass> _classes = new();
+    private LogInput _log = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        _teachers = await db.Teachers.Where(t => t.IsActive).OrderBy(t => t.FullName).ToListAsync();
+        _classes = await db.Classes.OrderBy(c => c.Name).ToListAsync();
+        await Load();
+    }
+
+    private (DateTime start, DateTime end) Range()
+    {
+        if (!DateTime.TryParseExact(_month, "yyyy-MM", null, System.Globalization.DateTimeStyles.None, out var start))
+            start = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1);
+        return (start, start.AddMonths(1));
+    }
+
+    private async Task Load()
+    {
+        var (start, end) = Range();
+        await using var db = await DbFactory.CreateDbContextAsync();
+        _logs = await db.TeachingLogs.Include(l => l.Teacher).Include(l => l.Class).Include(l => l.Course)
+            .Where(l => l.Date >= start && l.Date < end).OrderByDescending(l => l.Date).ToListAsync();
+        var paid = await db.SalaryPayments.Where(s => s.Month == _month).ToListAsync();
+        var teachers = await db.Teachers.Where(t => t.IsActive || paid.Select(p => p.TeacherId).Contains(t.Id)).OrderBy(t => t.FullName).ToListAsync();
+        _payroll = teachers.Select(t =>
+        {
+            var p = paid.FirstOrDefault(x => x.TeacherId == t.Id);
+            return new PayRow
+            {
+                Teacher = t, Paid = p,
+                Base = p?.BaseSalary ?? t.BaseSalary,
+                Hours = p?.Hours ?? _logs.Where(l => l.TeacherId == t.Id).Sum(l => l.Hours),
+                Rate = p?.HourlyRate ?? t.HourlyRate,
+                Bonus = p?.Bonus ?? 0, Deduction = p?.Deduction ?? 0
+            };
+        }).ToList();
+    }
+
+    private async Task Pay(PayRow r)
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        db.SalaryPayments.Add(new SalaryPayment
+        {
+            TeacherId = r.Teacher.Id, Month = _month, BaseSalary = r.Base, Hours = r.Hours, HourlyRate = r.Rate,
+            Bonus = r.Bonus, Deduction = r.Deduction, Total = r.Base + r.Hours * r.Rate + r.Bonus - r.Deduction
+        });
+        await db.SaveChangesAsync();
+        Snackbar.Add(L["Saved"], Severity.Success);
+        await Load();
+    }
+
+    private async Task AddLog()
+    {
+        if (_log.TeacherIdN == null || _log.Hours <= 0) { Snackbar.Add(L["Please fill in the required fields"], Severity.Warning); return; }
+        await using var db = await DbFactory.CreateDbContextAsync();
+        db.TeachingLogs.Add(new TeachingLog { TeacherId = _log.TeacherIdN.Value, Date = _log.Date ?? DateTime.Today, Hours = _log.Hours, ClassId = _log.ClassId, Note = _log.Note ?? "" });
+        await db.SaveChangesAsync();
+        _log = new LogInput { TeacherIdN = _log.TeacherIdN, Date = _log.Date };
+        await Load();
+    }
+
+    private async Task DeleteLog(TeachingLog l)
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        db.TeachingLogs.Remove((await db.TeachingLogs.FindAsync(l.Id))!);
+        await db.SaveChangesAsync();
+        await Load();
+    }
+}

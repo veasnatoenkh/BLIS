@@ -1,0 +1,76 @@
+@page "/attendance/report"
+@inject IDbContextFactory<AppDbContext> DbFactory
+@inject ExcelService Excel
+@inject BrowserService Browser
+
+<PageHeader Title="@L["Attendance report"]" Subtitle="@($"{L.Date(_from)} → {L.Date(_to)}")">
+    <MudButton Variant="Variant.Outlined" Color="Color.Success" StartIcon="@Icons.Material.Filled.Download" OnClick="Export">Excel</MudButton>
+    <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Print" OnClick="@(() => Browser.PrintAsync())">@L["Print / PDF"]</MudButton>
+</PageHeader>
+
+<MudPaper Class="pa-3 mb-3 card no-print" Elevation="1">
+    <MudGrid Spacing="2">
+        <MudItem xs="12" sm="4">
+            <MudSelect T="int?" @bind-Value="_classId" Label="@L["Class"]" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true">
+                @foreach (var c in _classes) { <MudSelectItem T="int?" Value="@c.Id">@c.Name</MudSelectItem> }
+            </MudSelect>
+        </MudItem>
+        <MudItem xs="6" sm="3"><MudDatePicker Date="_from" DateChanged="@(d => _from = d ?? DateTime.Today)" Label="@L["From"]" DateFormat="dd/MM/yyyy" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+        <MudItem xs="6" sm="3"><MudDatePicker Date="_to" DateChanged="@(d => _to = d ?? DateTime.Today)" Label="@L["To"]" DateFormat="dd/MM/yyyy" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+        <MudItem xs="12" sm="2"><MudButton Variant="Variant.Filled" Color="Color.Primary" FullWidth="true" OnClick="Load" Class="mt-1">@L["Show"]</MudButton></MudItem>
+    </MudGrid>
+</MudPaper>
+
+<MudTable Items="_rows" Dense="true" Hover="true" Elevation="1" Breakpoint="Breakpoint.Sm">
+    <HeaderContent>
+        <MudTh>@L["Code"]</MudTh><MudTh>@L["Student"]</MudTh><MudTh>@L["Class"]</MudTh>
+        <MudTh>@L["Present"]</MudTh><MudTh>@L["Absent"]</MudTh><MudTh>@L["Permission"]</MudTh><MudTh>@L["Late"]</MudTh><MudTh>@L["Rate"]</MudTh>
+    </HeaderContent>
+    <RowTemplate>
+        <MudTd DataLabel="@L["Code"]">@context.Code</MudTd>
+        <MudTd DataLabel="@L["Student"]">@context.Name</MudTd>
+        <MudTd DataLabel="@L["Class"]">@context.Class</MudTd>
+        <MudTd DataLabel="@L["Present"]">@context.Present</MudTd>
+        <MudTd DataLabel="@L["Absent"]"><b class="@(context.Absent >= 3 ? "mud-error-text" : "")">@context.Absent</b></MudTd>
+        <MudTd DataLabel="@L["Permission"]">@context.Permission</MudTd>
+        <MudTd DataLabel="@L["Late"]">@context.Late</MudTd>
+        <MudTd DataLabel="@L["Rate"]">
+            <MudProgressLinear Value="@context.Rate" Color="@(context.Rate >= 90 ? Color.Success : context.Rate >= 75 ? Color.Warning : Color.Error)" Size="Size.Large" Rounded="true">
+                <MudText Typo="Typo.caption"><b>@context.Rate.ToString("0")%</b></MudText>
+            </MudProgressLinear>
+        </MudTd>
+    </RowTemplate>
+</MudTable>
+
+@code {
+    private record Row(string Code, string Name, string Class, int Present, int Absent, int Permission, int Late, double Rate);
+    private List<Row> _rows = new();
+    private List<SchoolClass> _classes = new();
+    private int? _classId;
+    private DateTime _from = new(DateTime.Today.Year, DateTime.Today.Month, 1), _to = DateTime.Today;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        _classes = await db.Classes.OrderBy(c => c.Name).ToListAsync();
+        await Load();
+    }
+
+    private async Task Load()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var q = db.Attendance.Where(a => a.Date >= _from && a.Date <= _to);
+        if (_classId != null) q = q.Where(a => a.ClassId == _classId);
+        var data = await q.Select(a => new { a.StudentId, a.Status }).ToListAsync();
+        var students = await db.Students.Include(s => s.Class).Where(s => data.Select(d => d.StudentId).Distinct().Contains(s.Id)).ToDictionaryAsync(s => s.Id);
+        _rows = data.GroupBy(d => d.StudentId).Where(g => students.ContainsKey(g.Key)).Select(g =>
+        {
+            var s = students[g.Key];
+            int p = g.Count(x => x.Status == AttendanceStatus.Present), a = g.Count(x => x.Status == AttendanceStatus.Absent),
+                pe = g.Count(x => x.Status == AttendanceStatus.Permission), l = g.Count(x => x.Status == AttendanceStatus.Late);
+            return new Row(s.StudentCode, s.Display, s.Class?.Name ?? "", p, a, pe, l, g.Any() ? 100.0 * (p + l) / g.Count() : 0);
+        }).OrderBy(r => r.Class).ThenBy(r => r.Code).ToList();
+    }
+
+    private async Task Export() => await Browser.DownloadAsync($"BLIS_attendance_{_from:yyyyMMdd}_{_to:yyyyMMdd}.xlsx", await Excel.ExportAsync("attendance", _from, _to, _classId), ExcelService.Mime);
+}

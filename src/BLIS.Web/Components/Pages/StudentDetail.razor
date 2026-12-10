@@ -1,0 +1,153 @@
+@page "/students/{Id:int}"
+@inject IDbContextFactory<AppDbContext> DbFactory
+@inject QrService Qr
+@inject NavigationManager Nav
+
+@if (_s == null)
+{
+    <MudProgressLinear Indeterminate Color="Color.Primary" />
+}
+else
+{
+    <PageHeader Title="@_s.Display" Subtitle="@($"{_s.StudentCode} · {_s.Class?.Name}")">
+        <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.ArrowBack" Href="/students">@L["Back"]</MudButton>
+        <AuthorizeView Roles="@Roles.Admin">
+            <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Badge" Href="@($"/print/id-cards?ids={_s.Id}")" Target="_blank">@L["ID card"]</MudButton>
+            <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Payments" Href="@($"/fees?student={_s.Id}")">@L["Fees"]</MudButton>
+        </AuthorizeView>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Print" Href="@($"/print/report-card/{_s.Id}")" Target="_blank">@L["Report card"]</MudButton>
+    </PageHeader>
+
+    <MudGrid Spacing="3">
+        <MudItem xs="12" md="4">
+            <MudPaper Class="pa-4 card" Elevation="1">
+                <div class="d-flex flex-column align-center">
+                    @if (!string.IsNullOrEmpty(_s.PhotoPath)) { <MudImage Src="@_s.PhotoPath" Width="140" Height="170" ObjectFit="ObjectFit.Cover" Class="rounded-lg" /> }
+                    else { <MudAvatar Style="width:120px;height:120px;font-size:3rem" Color="Color.Primary">@_s.FirstName[..1]</MudAvatar> }
+                    <MudText Typo="Typo.h6" Class="mt-2">@_s.NameKh</MudText>
+                    <MudText Typo="Typo.body2">@_s.FullName</MudText>
+                    <StatusChip Text="@L.E(_s.Status)" Color="@(_s.Status == StudentStatus.Active ? Color.Success : Color.Default)" />
+                    <img src="@_qr" style="width:120px" class="mt-2" alt="QR" />
+                </div>
+                <MudSimpleTable Dense="true" Class="mt-2">
+                    <tbody>
+                        <tr><td>@L["Gender"]</td><td>@L.E(_s.Gender)</td></tr>
+                        <tr><td>@L["Date of birth"]</td><td>@L.Date(_s.DateOfBirth)</td></tr>
+                        <tr><td>@L["Phone"]</td><td>@_s.Phone</td></tr>
+                        <tr><td>@L["Parent / guardian"]</td><td>@_s.ParentName</td></tr>
+                        <tr><td>@L["Parent phone"]</td><td>@_s.ParentPhone</td></tr>
+                        <tr><td>@L["Address"]</td><td>@_s.Address</td></tr>
+                        <tr><td>@L["Enrolled"]</td><td>@L.Date(_s.EnrolledDate)</td></tr>
+                    </tbody>
+                </MudSimpleTable>
+            </MudPaper>
+        </MudItem>
+        <MudItem xs="12" md="8">
+            <MudGrid Spacing="2" Class="mb-2">
+                <MudItem xs="6" sm="3"><StatCard Label="@L["Present"]" Value="@_att.Count(a => a.Status == AttendanceStatus.Present).ToString()" Css="grad-green" Icon="@Icons.Material.Filled.Check" /></MudItem>
+                <MudItem xs="6" sm="3"><StatCard Label="@L["Absent"]" Value="@_att.Count(a => a.Status == AttendanceStatus.Absent).ToString()" Css="grad-pink" Icon="@Icons.Material.Filled.Close" /></MudItem>
+                <MudItem xs="6" sm="3"><StatCard Label="@L["Permission"]" Value="@_att.Count(a => a.Status == AttendanceStatus.Permission).ToString()" Css="grad-teal" Icon="@Icons.Material.Filled.EventNote" /></MudItem>
+                <MudItem xs="6" sm="3"><StatCard Label="@L["Late"]" Value="@_att.Count(a => a.Status == AttendanceStatus.Late).ToString()" Css="grad-orange" Icon="@Icons.Material.Filled.Schedule" /></MudItem>
+            </MudGrid>
+            <MudPaper Class="card" Elevation="1">
+                <MudTabs Rounded="true" ApplyEffectsToContainer="true" PanelClass="pa-3">
+                    <MudTabPanel Text="@L["Grades"]" Icon="@Icons.Material.Filled.Grading">
+                        <MudSimpleTable Dense="true" Hover="true">
+                            <thead><tr><th>@L["Date"]</th><th>@L["Exam"]</th><th>@L["Subject"]</th><th>@L["Score"]</th></tr></thead>
+                            <tbody>
+                                @foreach (var g in _grades)
+                                {
+                                    <tr><td>@L.Date(g.Exam?.Date)</td><td>@g.Exam?.Name</td><td>@(g.Exam?.Subject?.Name ?? g.Exam?.Course?.Name)</td><td><b>@g.Score</b> / @g.Exam?.MaxScore</td></tr>
+                                }
+                            </tbody>
+                        </MudSimpleTable>
+                    </MudTabPanel>
+                    <MudTabPanel Text="@L["Attendance"]" Icon="@Icons.Material.Filled.FactCheck">
+                        <MudSimpleTable Dense="true" Hover="true">
+                            <thead><tr><th>@L["Date"]</th><th>@L["Status"]</th><th>@L["Note"]</th></tr></thead>
+                            <tbody>
+                                @foreach (var a in _att.Take(60))
+                                {
+                                    <tr><td>@L.Date(a.Date)</td><td><StatusChip Text="@L.E(a.Status)" Color="@AttColor(a.Status)" /></td><td>@a.Note</td></tr>
+                                }
+                            </tbody>
+                        </MudSimpleTable>
+                    </MudTabPanel>
+                    <AuthorizeView Roles="@Roles.Admin" Context="auth">
+                        <MudTabPanel Text="@L["Fees"]" Icon="@Icons.Material.Filled.Payments">
+                            <MudSimpleTable Dense="true" Hover="true">
+                                <thead><tr><th>@L["Description"]</th><th>@L["Amount"]</th><th>@L["Paid"]</th><th>@L["Balance"]</th><th>@L["Due date"]</th></tr></thead>
+                                <tbody>
+                                    @foreach (var f in _fees)
+                                    {
+                                        <tr><td>@f.Description</td><td>@L.Money(f.Amount - f.Discount)</td><td>@L.Money(f.Paid)</td><td><b class="@(f.Balance > 0 ? "mud-error-text" : "mud-success-text")">@L.Money(f.Balance)</b></td><td>@L.Date(f.DueDate)</td></tr>
+                                    }
+                                </tbody>
+                            </MudSimpleTable>
+                        </MudTabPanel>
+                    </AuthorizeView>
+                    <MudTabPanel Text="@L["Courses"]" Icon="@Icons.Material.Filled.MenuBook">
+                        <MudSimpleTable Dense="true" Hover="true">
+                            <thead><tr><th>@L["Course"]</th><th>@L["Enrolled"]</th><th>@L["Status"]</th><th></th></tr></thead>
+                            <tbody>
+                                @foreach (var e in _courses)
+                                {
+                                    <tr>
+                                        <td>@(L.IsKhmer && !string.IsNullOrEmpty(e.Course?.NameKh) ? e.Course?.NameKh : e.Course?.Name)</td>
+                                        <td>@L.Date(e.EnrolledDate)</td>
+                                        <td>@L.E(e.Status)</td>
+                                        <td>@if (e.CertificateNo != null) { <MudLink Href="@($"/print/certificate/{e.Id}")" Target="_blank">🎓 @e.CertificateNo</MudLink> }</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </MudSimpleTable>
+                    </MudTabPanel>
+                    <MudTabPanel Text="@L["Class history"]" Icon="@Icons.Material.Filled.History">
+                        <MudSimpleTable Dense="true" Hover="true">
+                            <thead><tr><th>@L["Date"]</th><th>@L["Academic year"]</th><th>@L["From"]</th><th>@L["To"]</th><th>@L["Result"]</th></tr></thead>
+                            <tbody>
+                                @foreach (var h in _history)
+                                {
+                                    <tr><td>@L.Date(h.Date)</td><td>@h.AcademicYear?.Name</td><td>@h.FromClass?.Name</td><td>@h.ToClass?.Name</td><td>@L.E(h.Result)</td></tr>
+                                }
+                            </tbody>
+                        </MudSimpleTable>
+                    </MudTabPanel>
+                </MudTabs>
+            </MudPaper>
+        </MudItem>
+    </MudGrid>
+}
+
+@code {
+    [Parameter] public int Id { get; set; }
+    private Student? _s;
+    private string _qr = "";
+    private List<AttendanceRecord> _att = new();
+    private List<Grade> _grades = new();
+    private List<Fee> _fees = new();
+    private List<CourseEnrollment> _courses = new();
+    private List<StudentClassHistory> _history = new();
+
+    public static Color AttColor(AttendanceStatus s) => s switch
+    {
+        AttendanceStatus.Present => Color.Success, AttendanceStatus.Absent => Color.Error,
+        AttendanceStatus.Permission => Color.Info, _ => Color.Warning
+    };
+
+    protected override async Task OnParametersSetAsync()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        _s = await db.Students.Include(s => s.Class).AsNoTracking().FirstOrDefaultAsync(s => s.Id == Id);
+        if (_s == null) { Nav.NavigateTo("/students"); return; }
+        _qr = Qr.ToDataUrl($"{Nav.BaseUri}verify/{_s.StudentCode}", 6);
+        _att = await db.Attendance.Where(a => a.StudentId == Id).OrderByDescending(a => a.Date).AsNoTracking().ToListAsync();
+        _grades = await db.Grades.Include(g => g.Exam).ThenInclude(e => e!.Subject).Include(g => g.Exam).ThenInclude(e => e!.Course)
+            .Where(g => g.StudentId == Id).AsNoTracking().ToListAsync();
+        _grades = _grades.OrderByDescending(g => g.Exam!.Date).ToList();
+        _fees = await db.Fees.Include(f => f.Payments).Where(f => f.StudentId == Id).OrderByDescending(f => f.DueDate).AsNoTracking().ToListAsync();
+        _courses = await db.CourseEnrollments.Include(e => e.Course).Where(e => e.StudentId == Id).AsNoTracking().ToListAsync();
+        _history = await db.StudentClassHistories.Include(h => h.FromClass).Include(h => h.ToClass).Include(h => h.AcademicYear)
+            .Where(h => h.StudentId == Id).OrderByDescending(h => h.Date).AsNoTracking().ToListAsync();
+    }
+}

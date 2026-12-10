@@ -1,0 +1,131 @@
+@page "/teachers"
+@attribute [Authorize(Roles = Roles.Admin)]
+@inject IDbContextFactory<AppDbContext> DbFactory
+@inject ISnackbar Snackbar
+@inject IDialogService Dialogs
+@inject FileStorageService Files
+@inject ExcelService Excel
+@inject BrowserService Browser
+
+<PageHeader Title="@L["Teachers"]" Subtitle="@($"{_list.Count(t => t.IsActive)} {L["active"]}")">
+    <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="@(() => Edit(null))">@L["Add teacher"]</MudButton>
+    <MudButton Variant="Variant.Outlined" Color="Color.Success" StartIcon="@Icons.Material.Filled.Download" OnClick="Export">Excel</MudButton>
+</PageHeader>
+
+<MudTable Items="_list" Hover="true" Dense="true" Elevation="1" Breakpoint="Breakpoint.Sm" Filter="FilterFn">
+    <ToolBarContent>
+        <MudTextField @bind-Value="_search" Placeholder="@L["Search"]" Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search" Immediate="true" Margin="Margin.Dense" Class="mt-0" />
+    </ToolBarContent>
+    <HeaderContent>
+        <MudTh></MudTh><MudTh>@L["Code"]</MudTh><MudTh>@L["Name"]</MudTh><MudTh>@L["Gender"]</MudTh><MudTh>@L["Phone"]</MudTh>
+        <MudTh>@L["Base salary"]</MudTh><MudTh>@L["Hourly rate"]</MudTh><MudTh>@L["Status"]</MudTh><MudTh></MudTh>
+    </HeaderContent>
+    <RowTemplate>
+        <MudTd>
+            @if (!string.IsNullOrEmpty(context.PhotoPath)) { <MudAvatar Size="Size.Small"><MudImage Src="@context.PhotoPath" /></MudAvatar> }
+            else { <MudAvatar Size="Size.Small" Color="Color.Tertiary">@context.FullName[..1]</MudAvatar> }
+        </MudTd>
+        <MudTd DataLabel="@L["Code"]">@context.Code</MudTd>
+        <MudTd DataLabel="@L["Name"]"><b>@context.FullNameKh</b> <span class="mud-text-secondary">@context.FullName</span></MudTd>
+        <MudTd DataLabel="@L["Gender"]">@L.E(context.Gender)</MudTd>
+        <MudTd DataLabel="@L["Phone"]">@context.Phone</MudTd>
+        <MudTd DataLabel="@L["Base salary"]">@L.Money(context.BaseSalary)</MudTd>
+        <MudTd DataLabel="@L["Hourly rate"]">@L.Money(context.HourlyRate)</MudTd>
+        <MudTd DataLabel="@L["Status"]"><StatusChip Text="@(context.IsActive ? L["Active"] : L["Inactive"])" Color="@(context.IsActive ? Color.Success : Color.Default)" /></MudTd>
+        <MudTd>
+            <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" OnClick="@(() => Edit(context))" />
+            <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" Color="Color.Error" OnClick="@(() => Delete(context))" />
+        </MudTd>
+    </RowTemplate>
+</MudTable>
+
+<MudDialog @bind-Visible="_show">
+    <TitleContent><MudText Typo="Typo.h6">@(_edit.Id == 0 ? L["Add teacher"] : L["Edit teacher"])</MudText></TitleContent>
+    <DialogContent>
+        <MudGrid Spacing="2">
+            <MudItem xs="12" sm="3"><MudTextField @bind-Value="_edit.Code" Label="@L["Code"]" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+            <MudItem xs="12" sm="5"><MudTextField @bind-Value="_edit.FullName" Label="@($"{L["Name"]} (English) *")" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+            <MudItem xs="12" sm="4"><MudTextField @bind-Value="_edit.FullNameKh" Label="@L["Khmer name"]" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+            <MudItem xs="6" sm="4">
+                <MudSelect T="Gender" @bind-Value="_edit.Gender" Label="@L["Gender"]" Variant="Variant.Outlined" Margin="Margin.Dense">
+                    <MudSelectItem T="Gender" Value="Gender.Male">@L["Male"]</MudSelectItem>
+                    <MudSelectItem T="Gender" Value="Gender.Female">@L["Female"]</MudSelectItem>
+                </MudSelect>
+            </MudItem>
+            <MudItem xs="6" sm="4"><MudTextField @bind-Value="_edit.Phone" Label="@L["Phone"]" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+            <MudItem xs="12" sm="4"><MudTextField @bind-Value="_edit.Email" Label="Email" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+            <MudItem xs="12"><MudTextField @bind-Value="_edit.Address" Label="@L["Address"]" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+            <MudItem xs="6" sm="4"><MudNumericField @bind-Value="_edit.BaseSalary" Label="@($"{L["Base salary"]} ($)")" Variant="Variant.Outlined" Margin="Margin.Dense" Min="0" /></MudItem>
+            <MudItem xs="6" sm="4"><MudNumericField @bind-Value="_edit.HourlyRate" Label="@($"{L["Hourly rate"]} ($)")" Variant="Variant.Outlined" Margin="Margin.Dense" Min="0" /></MudItem>
+            <MudItem xs="12" sm="4"><MudDatePicker Date="_edit.HireDate" DateChanged="@(d => _edit.HireDate = d ?? DateTime.Today)" Label="@L["Hire date"]" DateFormat="dd/MM/yyyy" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+            <MudItem xs="12" Class="d-flex align-center gap-3">
+                <MudSwitch @bind-Value="_edit.IsActive" Label="@L["Active"]" Color="Color.Success" />
+                @if (!string.IsNullOrEmpty(_edit.PhotoPath)) { <MudAvatar><MudImage Src="@_edit.PhotoPath" /></MudAvatar> }
+                <MudFileUpload T="IBrowserFile" Accept="image/*" FilesChanged="Upload">
+                    <ActivatorContent><MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.PhotoCamera">@L["Upload photo"]</MudButton></ActivatorContent>
+                </MudFileUpload>
+            </MudItem>
+        </MudGrid>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="@(() => _show = false)">@L["Cancel"]</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="Save">@L["Save"]</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    private List<Teacher> _list = new();
+    private Teacher _edit = new();
+    private bool _show;
+    private string _search = "";
+
+    protected override async Task OnInitializedAsync() => await Load();
+    private bool FilterFn(Teacher t) => string.IsNullOrWhiteSpace(_search) || $"{t.Code} {t.FullName} {t.FullNameKh} {t.Phone}".Contains(_search, StringComparison.OrdinalIgnoreCase);
+
+    private async Task Load()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        _list = await db.Teachers.AsNoTracking().OrderByDescending(t => t.IsActive).ThenBy(t => t.FullName).ToListAsync();
+    }
+
+    private void Edit(Teacher? t)
+    {
+        _edit = t == null
+            ? new Teacher { Code = $"T{_list.Count + 1:000}" }
+            : new Teacher { Id = t.Id, Code = t.Code, FullName = t.FullName, FullNameKh = t.FullNameKh, Gender = t.Gender, Phone = t.Phone, Email = t.Email, Address = t.Address, BaseSalary = t.BaseSalary, HourlyRate = t.HourlyRate, HireDate = t.HireDate, PhotoPath = t.PhotoPath, IsActive = t.IsActive };
+        _show = true;
+    }
+
+    private async Task Upload(IBrowserFile f)
+    {
+        await using var s = f.OpenReadStream(5 * 1024 * 1024);
+        _edit.PhotoPath = await Files.SaveAsync(s, "teachers", Path.GetExtension(f.Name));
+    }
+
+    private async Task Save()
+    {
+        if (string.IsNullOrWhiteSpace(_edit.FullName)) { Snackbar.Add(L["Please fill in the required fields"], Severity.Warning); return; }
+        await using var db = await DbFactory.CreateDbContextAsync();
+        if (_edit.Id == 0) db.Teachers.Add(_edit); else db.Teachers.Update(_edit);
+        await db.SaveChangesAsync();
+        _show = false;
+        Snackbar.Add(L["Saved"], Severity.Success);
+        await Load();
+    }
+
+    private async Task Delete(Teacher t)
+    {
+        if (await Dialogs.ShowMessageBox(L["Delete"], $"{L["Delete"]} {t.Display}?", yesText: L["Delete"], cancelText: L["Cancel"]) != true) return;
+        try
+        {
+            await using var db = await DbFactory.CreateDbContextAsync();
+            db.Teachers.Remove((await db.Teachers.FindAsync(t.Id))!);
+            await db.SaveChangesAsync();
+            Snackbar.Add(L["Deleted"], Severity.Success);
+        }
+        catch (DbUpdateException) { Snackbar.Add(L["Cannot delete: this record has related data. Change the status instead."], Severity.Error); }
+        await Load();
+    }
+
+    private async Task Export() => await Browser.DownloadAsync($"BLIS_teachers_{DateTime.Now:yyyyMMdd}.xlsx", await Excel.ExportAsync("teachers"), ExcelService.Mime);
+}

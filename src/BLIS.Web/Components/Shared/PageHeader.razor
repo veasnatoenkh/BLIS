@@ -1,0 +1,13 @@
+<div class="page-header">
+    <div>
+        <h1>@Title</h1>
+        @if (!string.IsNullOrEmpty(Subtitle)) { <div class="sub">@Subtitle</div> }
+    </div>
+    <div class="d-flex flex-wrap gap-2 no-print">@ChildContent</div>
+</div>
+<PageTitle>@Title - BLIS</PageTitle>
+@code {
+    [Parameter] public string Title { get; set; } = "";
+    [Parameter] public string? Subtitle { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+}

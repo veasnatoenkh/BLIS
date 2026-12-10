@@ -1,0 +1,24 @@
+<Router AppAssembly="typeof(Program).Assembly">
+    <Found Context="routeData">
+        <AuthorizeRouteView RouteData="routeData" DefaultLayout="typeof(Layout.MainLayout)">
+            <NotAuthorized>
+                @if (context.User.Identity?.IsAuthenticated != true)
+                {
+                    <RedirectToLogin />
+                }
+                else
+                {
+                    <MudAlert Severity="Severity.Warning" Class="ma-4">Access denied / អ្នកមិនមានសិទ្ធិចូលទំព័រនេះទេ</MudAlert>
+                }
+            </NotAuthorized>
+            <Authorizing>
+                <div class="d-flex justify-center pa-10"><MudProgressCircular Indeterminate Color="Color.Primary" /></div>
+            </Authorizing>
+        </AuthorizeRouteView>
+    </Found>
+    <NotFound>
+        <LayoutView Layout="typeof(Layout.MainLayout)">
+            <MudText Typo="Typo.h5" Class="ma-6">404 - Page not found</MudText>
+        </LayoutView>
+    </NotFound>
+</Router>
