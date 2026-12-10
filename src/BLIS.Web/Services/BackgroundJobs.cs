@@ -32,8 +32,12 @@ public class BackupService(IDbContextFactory<AppDbContext> factory, IConfigurati
         {
             // SQL Server writes the file on the database server machine.
             file = Path.Combine(BackupDir, $"blis_{stamp}.bak");
+            // The database name cannot be a SQL parameter, so validate it strictly; the file path is parameterized.
             var name = new SqlConnectionStringBuilder(db.Database.GetConnectionString()).InitialCatalog;
-            await db.Database.ExecuteSqlRawAsync($"BACKUP DATABASE [{name.Replace("]", "]]")}] TO DISK = {{0}} WITH INIT", file);
+            if (!System.Text.RegularExpressions.Regex.IsMatch(name, "^[A-Za-z0-9_\\-]+$"))
+                throw new InvalidOperationException("Unsupported database name for backup: " + name);
+            var sql = "BACKUP DATABASE [" + name + "] TO DISK = {0} WITH INIT";
+            await db.Database.ExecuteSqlRawAsync(sql, file);
         }
         log.LogInformation("Backup created: {File}", file);
         return file;
