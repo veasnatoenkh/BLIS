@@ -1,0 +1,52 @@
+@implements IDisposable
+@inject IJSRuntime JS
+@inject FileStorageService Files
+
+<div class="d-flex align-center gap-3">
+    <div style="width:80px;height:120px;border-radius:8px;overflow:hidden;background:var(--mud-palette-background-gray);display:flex;align-items:center;justify-content:center;@(Error ? "outline:2px solid var(--mud-palette-error)" : "")">
+        @if (!string.IsNullOrEmpty(Value)) { <img src="@Value" style="width:100%;height:100%;object-fit:cover" alt="photo" /> }
+        else { <MudIcon Icon="@Icons.Material.Filled.Person" Size="Size.Large" Color="Color.Default" /> }
+    </div>
+    <div>
+        <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Filled.PhotoCamera" OnClick="Open" Disabled="_busy">
+            @(string.IsNullOrEmpty(Value) ? L["Upload photo 4x6"] : L["Change photo"])
+        </MudButton>
+        <MudText Typo="Typo.caption" Class="d-block mt-1" Color="@(Error ? Color.Error : Color.Default)">
+            @(Required ? L["Required"] + " · " : "")@L["Photo is cropped to 4x6 ratio"]
+        </MudText>
+    </div>
+</div>
+
+@code {
+    [Parameter] public string? Value { get; set; }
+    [Parameter] public EventCallback<string?> ValueChanged { get; set; }
+    [Parameter] public string Folder { get; set; } = "students";
+    [Parameter] public bool Required { get; set; }
+    [Parameter] public bool Error { get; set; }
+
+    private DotNetObjectReference<PhotoCropper>? _ref;
+    private bool _busy;
+
+    private async Task Open()
+    {
+        _ref ??= DotNetObjectReference.Create(this);
+        await JS.InvokeVoidAsync("blis.cropper.open", _ref, L["Crop photo (4x6)"], L["Use photo"], L["Cancel"]);
+    }
+
+    [JSInvokable]
+    public async Task OnCropped()
+    {
+        _busy = true;
+        await InvokeAsync(StateHasChanged);
+        var streamRef = await JS.InvokeAsync<IJSStreamReference>("blis.cropper.take");
+        await using var stream = await streamRef.OpenReadStreamAsync(5 * 1024 * 1024);
+        var path = await Files.SaveAsync(stream, Folder, ".jpg");
+        await streamRef.DisposeAsync();
+        Value = path;
+        await ValueChanged.InvokeAsync(path);
+        _busy = false;
+        await InvokeAsync(StateHasChanged);
+    }
+
+    public void Dispose() => _ref?.Dispose();
+}

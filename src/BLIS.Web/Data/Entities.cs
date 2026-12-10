@@ -153,6 +153,7 @@ public class EnrollmentApplication
     [MaxLength(150)] public string ParentName { get; set; } = "";
     [MaxLength(30)] public string ParentPhone { get; set; } = "";
     [MaxLength(300)] public string Address { get; set; } = "";
+    [MaxLength(300)] public string? PhotoPath { get; set; }
     public int? DesiredClassId { get; set; }
     public SchoolClass? DesiredClass { get; set; }
     public int? CourseId { get; set; }

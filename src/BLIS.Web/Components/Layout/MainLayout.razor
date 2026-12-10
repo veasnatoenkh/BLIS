@@ -45,9 +45,9 @@
 
     <MudDrawer @bind-Open="_drawer" ClipMode="DrawerClipMode.Never" Elevation="1" Variant="@DrawerVariant.Responsive" Class="blis-drawer">
         <div class="blis-brand">
-            <span class="blis-brand-logo">🎓</span>
+            <img class="blis-brand-logo" src="@_logo" alt="logo" />
             <div>
-                <div class="blis-brand-name">BLIS</div>
+                <div class="blis-brand-name">BIS</div>
                 <div class="blis-brand-sub">@L["School Management"]</div>
             </div>
         </div>
@@ -77,6 +77,7 @@
     private bool _dark;
     private bool _ready;
     private string _school = "";
+    private string _logo = SettingsService.DefaultLogo;
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
@@ -84,6 +85,8 @@
         L.Set(await Browser.GetAsync("blis.lang") ?? "km");
         _dark = (await Browser.GetAsync("blis.dark")) == "1";
         _school = L.IsKhmer ? await Settings.GetAsync(SettingsService.SchoolNameKh, "BLIS") : await Settings.GetAsync(SettingsService.SchoolName, "BLIS");
+        var logo = await Settings.GetAsync(SettingsService.SchoolLogo);
+        if (!string.IsNullOrEmpty(logo)) _logo = logo;
         _ready = true;
         StateHasChanged();
     }

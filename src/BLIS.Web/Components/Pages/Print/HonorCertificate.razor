@@ -1,0 +1,87 @@
+@page "/print/honor"
+@layout PrintLayout
+@inject RankingService Ranking
+@inject SettingsService Settings
+@inject QrService Qr
+@inject NavigationManager Nav
+
+<PageTitle>Honor certificates</PageTitle>
+<style>
+    @@page { size: A4 landscape; margin: 8mm; }
+    .honor { width: 281mm; max-width: 100%; aspect-ratio: 297/210; margin: 0 auto 16px; position: relative; background: radial-gradient(circle at center, #FFFFFF 0%, #FFF8E7 70%, #F6E7C1 100%); color: #1F2937; text-align: center; display: flex; flex-direction: column; justify-content: center; padding: 34px 60px; border: 3px solid #B8860B; outline: 10px solid #0B3B5C; outline-offset: -18px; page-break-after: always; break-after: page; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    .honor:last-child { page-break-after: auto; break-after: auto; }
+    .honor .corner { position: absolute; font-size: 42px; color: #B8860B; }
+    .honor .kingdom { font-family: 'Moul', serif; font-size: 1rem; color: #1E3A8A; line-height: 1.8; }
+    .honor h1 { font-family: 'Moul', serif; color: #B8860B; font-size: 2.6rem; margin: 6px 0 0; text-shadow: 1px 1px 0 #fff; }
+    .honor .en-title { letter-spacing: 6px; color: #1E3A8A; font-weight: 700; font-size: 1.15rem; }
+    .honor .medal { font-size: 48px; line-height: 1; margin: 6px 0; }
+    .honor .name { font-family: 'Moul', serif; font-size: 2rem; color: #991B1B; margin: 6px 0 0; }
+    .honor .name-en { font-size: 1.2rem; font-weight: 600; letter-spacing: 1px; }
+    .honor .rank { display: inline-block; background: linear-gradient(135deg, #B8860B, #F59E0B); color: #fff; border-radius: 30px; padding: 6px 26px; font-weight: 700; font-size: 1.2rem; margin: 10px auto; }
+    .honor .sig { display: flex; justify-content: space-between; align-items: flex-end; margin-top: 18px; padding: 0 30px; font-size: .9rem; }
+    .honor .sig .line { border-top: 1px solid #555; padding-top: 4px; min-width: 200px; }
+</style>
+
+@if (_result == null)
+{
+    <MudAlert Severity="Severity.Warning">@L["No exam scores in this period"]</MudAlert>
+}
+else
+{
+    @foreach (var r in _rows)
+    {
+        <div class="honor">
+            <span class="corner" style="top:24px;left:30px">❦</span><span class="corner" style="top:24px;right:30px">❦</span>
+            <span class="corner" style="bottom:20px;left:30px">❦</span><span class="corner" style="bottom:20px;right:30px">❦</span>
+            <img src="@_logo" alt="logo" style="width:84px;height:84px;margin:0 auto 2px" />
+            <div class="kingdom">@_schoolKh</div>
+            <div style="font-weight:700;letter-spacing:2px">@_school.ToUpperInvariant()</div>
+            <h1>បណ្ណសរសើរ</h1>
+            <div class="en-title">CERTIFICATE OF HONOR</div>
+            <div class="medal">@(r.Rank == 1 ? "🥇" : r.Rank == 2 ? "🥈" : r.Rank == 3 ? "🥉" : "🏅")</div>
+            <div>សូមប្រគល់ជូន / Proudly presented to</div>
+            <div class="name">@(string.IsNullOrWhiteSpace(r.Student.NameKh) ? r.Student.FullName : r.Student.NameKh)</div>
+            <div class="name-en">@r.Student.FullName.ToUpperInvariant()</div>
+            <div style="margin-top:6px">សិស្សថ្នាក់ <b>@_result.ClassName</b> ដែលទទួលបានចំណាត់ថ្នាក់ / Class <b>@_result.ClassName</b>, achieved</div>
+            <div class="rank">ចំណាត់ថ្នាក់@(RankingService.RankKh(r.Rank)) · @RankingService.RankEn(r.Rank) Place</div>
+            <div>@_result.PeriodKh · @_result.PeriodEn</div>
+            <div style="font-size:.95rem;margin-top:4px">មធ្យមភាគ / Average: <b>@r.Average.ToString("0.00")%</b> · និទ្ទេស / Grade: <b>@BLIS.Web.Components.Pages.ExamDetail.Letter(r.Average, 100)</b></div>
+            <div style="font-size:.9rem;font-style:italic;margin-top:4px">សូមលើកទឹកចិត្តឲ្យខិតខំរៀនសូត្របន្តទៀត · Keep up the excellent work!</div>
+            <div class="sig">
+                <div class="line">គ្រូបន្ទុកថ្នាក់ / Homeroom teacher</div>
+                <div style="text-align:center">
+                    <img src="@Qr.ToDataUrl($"{Nav.BaseUri}verify/{r.Student.StudentCode}", 3)" style="width:64px;height:64px" alt="QR" />
+                    <div style="font-size:.75rem">@L.Date(DateTime.Today)</div>
+                </div>
+                <div class="line">នាយកសាលា / Director</div>
+            </div>
+            <div style="position:absolute;bottom:26px;right:40px;font-size:.72rem;color:#777">Nº HC-@_stamp-@r.Student.StudentCode-@r.Rank</div>
+        </div>
+    }
+}
+
+@code {
+    [SupplyParameterFromQuery(Name = "class")] public int ClassId { get; set; }
+    [SupplyParameterFromQuery] public string? Period { get; set; }
+    [SupplyParameterFromQuery] public string? Value { get; set; }
+    [SupplyParameterFromQuery] public int? Top { get; set; }
+    [SupplyParameterFromQuery] public int? Student { get; set; }
+
+    private RankResult? _result;
+    private List<RankRow> _rows = new();
+    private string _school = "", _schoolKh = "", _stamp = "", _logo = SettingsService.DefaultLogo;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _school = await Settings.GetAsync(SettingsService.SchoolName, "BLIS");
+        _schoolKh = await Settings.GetAsync(SettingsService.SchoolNameKh, "");
+        var logo = await Settings.GetAsync(SettingsService.SchoolLogo);
+        if (!string.IsNullOrEmpty(logo)) _logo = logo;
+        var period = Enum.TryParse<RankPeriod>(Period, out var p) ? p : RankPeriod.Month;
+        _stamp = $"{period.ToString()[0]}{(Value ?? "").Replace("-", "")}";
+        _result = await Ranking.RankAsync(ClassId, period, Value ?? "");
+        if (_result == null) return;
+        var top = Top ?? 5;
+        _rows = _result.Rows.Where(r => r.Rank <= top && (Student == null || r.Student.Id == Student)).ToList();
+    }
+}

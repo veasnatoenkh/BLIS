@@ -10,8 +10,8 @@ public static class BlisTheme
     {
         PaletteLight = new PaletteLight
         {
-            Primary = "#1E40AF",
-            Secondary = "#F59E0B",
+            Primary = "#0B3B5C",
+            Secondary = "#C9A227",
             Tertiary = "#0EA5E9",
             Success = "#16A34A",
             Warning = "#F59E0B",
@@ -19,7 +19,7 @@ public static class BlisTheme
             Info = "#0284C7",
             AppbarBackground = "#FFFFFF",
             AppbarText = "#1F2937",
-            DrawerBackground = "#0F172A",
+            DrawerBackground = "#082A42",
             DrawerText = "#CBD5E1",
             DrawerIcon = "#94A3B8",
             Background = "#F1F5F9",
@@ -32,8 +32,8 @@ public static class BlisTheme
         },
         PaletteDark = new PaletteDark
         {
-            Primary = "#60A5FA",
-            Secondary = "#FBBF24",
+            Primary = "#7FB3D5",
+            Secondary = "#E0BE5A",
             Tertiary = "#38BDF8",
             Success = "#22C55E",
             AppbarBackground = "#111827",

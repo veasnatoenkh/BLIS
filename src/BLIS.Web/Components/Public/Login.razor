@@ -1,13 +1,15 @@
 @page "/account/login"
 @layout Layout.StaticLayout
 @attribute [AllowAnonymous]
+@inject SettingsService Settings
 
 <PageTitle>BLIS - Login</PageTitle>
 
 <div class="login-card">
-    <div class="login-logo">🎓</div>
-    <h1>BLIS</h1>
-    <p class="login-sub">ប្រព័ន្ធគ្រប់គ្រងសាលា<br />School Management System</p>
+    <img src="@_logo" alt="logo" style="width:120px;height:120px;object-fit:contain" />
+    <h1 class="moul" style="font-size:1.2rem;letter-spacing:0;line-height:1.9;margin-top:6px">@_nameKh</h1>
+    <div style="font-weight:700;color:#0B3B5C">@_name</div>
+    <p class="login-sub">ប្រព័ន្ធគ្រប់គ្រងសាលា · School Management System</p>
 
     @if (Error)
     {
@@ -30,4 +32,13 @@
     [SupplyParameterFromQuery] public string? ReturnUrl { get; set; }
     [SupplyParameterFromQuery(Name = "error")] public string? ErrorFlag { get; set; }
     private bool Error => !string.IsNullOrEmpty(ErrorFlag);
+    private string _logo = SettingsService.DefaultLogo, _name = "", _nameKh = "";
+    protected override async Task OnInitializedAsync()
+    {
+        var s = await Settings.GetAllAsync();
+        var logo = s.GetValueOrDefault(SettingsService.SchoolLogo, "");
+        if (!string.IsNullOrEmpty(logo)) _logo = logo;
+        _name = s.GetValueOrDefault(SettingsService.SchoolName, "");
+        _nameKh = s.GetValueOrDefault(SettingsService.SchoolNameKh, "");
+    }
 }

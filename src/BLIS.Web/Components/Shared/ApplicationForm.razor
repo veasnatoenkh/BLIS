@@ -1,4 +1,5 @@
 <MudGrid Spacing="2">
+    <MudItem xs="12"><PhotoCropper @bind-Value="Model.PhotoPath" Folder="applications" Required="true" Error="@PhotoError" /></MudItem>
     <MudItem xs="12" sm="6"><MudTextField @bind-Value="Model.LastName" Label="@($"{L["Last name"]} *")" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
     <MudItem xs="12" sm="6"><MudTextField @bind-Value="Model.FirstName" Label="@($"{L["First name"]} *")" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
     <MudItem xs="12" sm="6"><MudTextField @bind-Value="Model.NameKh" Label="@L["Khmer name"]" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
@@ -29,4 +30,5 @@
     [Parameter, EditorRequired] public EnrollmentApplication Model { get; set; } = default!;
     [Parameter] public List<SchoolClass> Classes { get; set; } = new();
     [Parameter] public List<Course> Courses { get; set; } = new();
+    [Parameter] public bool PhotoError { get; set; }
 }

@@ -25,7 +25,7 @@
     </HeaderContent>
     <RowTemplate>
         <MudTd DataLabel="@L["Date"]">@L.Date(context.AppliedAt)</MudTd>
-        <MudTd DataLabel="@L["Name"]"><b>@context.NameKh</b> <span class="mud-text-secondary">@context.LastName @context.FirstName</span></MudTd>
+        <MudTd DataLabel="@L["Name"]">@if (!string.IsNullOrEmpty(context.PhotoPath)) { <img src="@context.PhotoPath" style="width:32px;height:48px;object-fit:cover;border-radius:4px;vertical-align:middle;margin-right:8px" alt="" /> }<b>@context.NameKh</b> <span class="mud-text-secondary">@context.LastName @context.FirstName</span></MudTd>
         <MudTd DataLabel="@L["Gender"]">@L.E(context.Gender)</MudTd>
         <MudTd DataLabel="@L["Parent phone"]">@context.ParentPhone @context.Phone</MudTd>
         <MudTd DataLabel="@L["Class"]">@context.DesiredClass?.Name @context.Course?.Name</MudTd>
@@ -48,7 +48,7 @@
 <MudDialog @bind-Visible="_showNew">
     <TitleContent><MudText Typo="Typo.h6">@L["New application"]</MudText></TitleContent>
     <DialogContent>
-        <ApplicationForm Model="_new" Classes="_classes" Courses="_coursesList" />
+        <ApplicationForm Model="_new" Classes="_classes" Courses="_coursesList" PhotoError="@_photoError" />
     </DialogContent>
     <DialogActions>
         <MudButton OnClick="@(() => _showNew = false)">@L["Cancel"]</MudButton>
@@ -80,7 +80,7 @@
     private Dictionary<ApplicationStatus, int> _counts = new();
     private List<SchoolClass> _classes = new();
     private List<Course> _coursesList = new();
-    private bool _showNew, _showApprove, _createFee = true;
+    private bool _showNew, _showApprove, _createFee = true, _photoError;
     private EnrollmentApplication _new = new();
     private EnrollmentApplication? _approve;
     private string _code = "";
@@ -102,11 +102,12 @@
         _counts = await db.Applications.GroupBy(a => a.Status).ToDictionaryAsync(g => g.Key, g => g.Count());
     }
 
-    private void New() { _new = new EnrollmentApplication(); _showNew = true; }
+    private void New() { _new = new EnrollmentApplication(); _photoError = false; _showNew = true; }
 
     private async Task SaveNew()
     {
-        if (string.IsNullOrWhiteSpace(_new.FirstName) || string.IsNullOrWhiteSpace(_new.LastName)) { Snackbar.Add(L["Please fill in the required fields"], Severity.Warning); return; }
+        _photoError = string.IsNullOrEmpty(_new.PhotoPath);
+        if (string.IsNullOrWhiteSpace(_new.FirstName) || string.IsNullOrWhiteSpace(_new.LastName) || _photoError) { Snackbar.Add($"{L["Please fill in the required fields"]} ({L["name, phone and 4x6 photo"]})", Severity.Warning); return; }
         await using var db = await DbFactory.CreateDbContextAsync();
         db.Applications.Add(_new);
         await db.SaveChangesAsync();
@@ -136,7 +137,7 @@
         {
             StudentCode = _code, FirstName = a.FirstName, LastName = a.LastName, NameKh = a.NameKh, Gender = a.Gender,
             DateOfBirth = a.DateOfBirth, Phone = a.Phone, ParentName = a.ParentName, ParentPhone = a.ParentPhone,
-            Address = a.Address, ClassId = _classId, EnrolledDate = DateTime.Today
+            Address = a.Address, ClassId = _classId, EnrolledDate = DateTime.Today, PhotoPath = a.PhotoPath
         };
         db.Students.Add(s);
         if (_courseId != null)

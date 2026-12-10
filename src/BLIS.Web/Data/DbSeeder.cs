@@ -34,8 +34,8 @@ public static class DbSeeder
         if (!await db.Settings.AnyAsync())
         {
             db.Settings.AddRange(
-                new AppSetting { Key = SettingsService.SchoolName, Value = "BLIS School" },
-                new AppSetting { Key = SettingsService.SchoolNameKh, Value = "សាលា BLIS" },
+                new AppSetting { Key = SettingsService.SchoolName, Value = "Bright Life International School" },
+                new AppSetting { Key = SettingsService.SchoolNameKh, Value = "សាលាអន្តរជាតិប្រាយឡាយ" },
                 new AppSetting { Key = SettingsService.SchoolAddress, Value = "Phnom Penh, Cambodia" },
                 new AppSetting { Key = SettingsService.TelegramNotifyEnrollment, Value = "true" },
                 new AppSetting { Key = SettingsService.TelegramNotifyAbsence, Value = "true" },
@@ -45,6 +45,16 @@ public static class DbSeeder
                 new AppSetting { Key = SettingsService.BackupDaily, Value = "true" },
                 new AppSetting { Key = SettingsService.BackupKeepDays, Value = "30" },
                 new AppSetting { Key = SettingsService.JobHour, Value = "18" });
+            await db.SaveChangesAsync();
+        }
+
+        // Upgrade the old placeholder school name to the school's real name
+        var nameSetting = await db.Settings.FirstOrDefaultAsync(x => x.Key == SettingsService.SchoolName);
+        if (nameSetting?.Value == "BLIS School")
+        {
+            nameSetting.Value = "Bright Life International School";
+            var kh = await db.Settings.FirstOrDefaultAsync(x => x.Key == SettingsService.SchoolNameKh);
+            if (kh != null && kh.Value == "សាលា BLIS") kh.Value = "សាលាអន្តរជាតិប្រាយឡាយ";
             await db.SaveChangesAsync();
         }
 

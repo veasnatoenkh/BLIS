@@ -9,7 +9,7 @@
 
 <MudPaper Class="pa-6 card" Elevation="4">
     <div class="d-flex align-center gap-3 mb-4">
-        <span style="font-size:40px">🎓</span>
+        <img src="/images/logo.png" alt="logo" style="width:64px;height:64px" />
         <div>
             <MudText Typo="Typo.h5">@L["Apply for enrollment"]</MudText>
             <MudText Typo="Typo.body2" Color="Color.Secondary">@_school</MudText>
@@ -22,8 +22,8 @@
     }
     else
     {
-        <ApplicationForm Model="_model" Classes="_classes" Courses="_courses" />
-        @if (_error) { <MudAlert Severity="Severity.Warning" Class="mt-2">@L["Please fill in the required fields"]</MudAlert> }
+        <ApplicationForm Model="_model" Classes="_classes" Courses="_courses" PhotoError="@(_error && string.IsNullOrEmpty(_model.PhotoPath))" />
+        @if (_error) { <MudAlert Severity="Severity.Warning" Class="mt-2">@L["Please fill in the required fields"] (@L["name, phone and 4x6 photo"])</MudAlert> }
         <MudButton Class="mt-4" Variant="Variant.Filled" Color="Color.Primary" Size="Size.Large" FullWidth="true" Disabled="_busy" OnClick="Submit">@L["Submit application"]</MudButton>
     }
     <div class="mt-4" style="text-align:center"><MudLink Href="/account/login">@L["Staff login"]</MudLink></div>
@@ -47,7 +47,8 @@
     private async Task Submit()
     {
         _error = string.IsNullOrWhiteSpace(_model.FirstName) || string.IsNullOrWhiteSpace(_model.LastName)
-                 || (string.IsNullOrWhiteSpace(_model.Phone) && string.IsNullOrWhiteSpace(_model.ParentPhone));
+                 || (string.IsNullOrWhiteSpace(_model.Phone) && string.IsNullOrWhiteSpace(_model.ParentPhone))
+                 || string.IsNullOrEmpty(_model.PhotoPath);
         if (_error) return;
         _busy = true;
         await using var db = await DbFactory.CreateDbContextAsync();

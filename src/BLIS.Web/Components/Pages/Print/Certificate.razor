@@ -10,7 +10,8 @@
 @if (_e != null)
 {
     <div class="certificate">
-        <div class="moul" style="color:#1E3A8A;font-size:1.1rem">@_schoolKh</div>
+        <img src="@_logo" alt="logo" style="width:90px;height:90px;margin:0 auto 4px" />
+        <div class="moul" style="color:#0B3B5C;font-size:1.1rem">@_schoolKh</div>
         <div style="font-weight:700;letter-spacing:2px">@_school.ToUpperInvariant()</div>
         <h1>វិញ្ញាបនបត្រ</h1>
         <div style="font-size:1.4rem;letter-spacing:6px;color:#8B6508">CERTIFICATE OF COMPLETION</div>
@@ -34,11 +35,13 @@
 @code {
     [Parameter] public int Id { get; set; }
     private CourseEnrollment? _e;
-    private string _school = "", _schoolKh = "", _qr = "";
+    private string _school = "", _schoolKh = "", _qr = "", _logo = SettingsService.DefaultLogo;
     protected override async Task OnParametersSetAsync()
     {
         _school = await Settings.GetAsync(SettingsService.SchoolName, "BLIS");
         _schoolKh = await Settings.GetAsync(SettingsService.SchoolNameKh, "");
+        var logo = await Settings.GetAsync(SettingsService.SchoolLogo);
+        if (!string.IsNullOrEmpty(logo)) _logo = logo;
         await using var db = await DbFactory.CreateDbContextAsync();
         _e = await db.CourseEnrollments.Include(e => e.Student).Include(e => e.Course).ThenInclude(c => c!.Teacher).AsNoTracking().FirstOrDefaultAsync(e => e.Id == Id && e.CertificateNo != null);
         if (_e != null) _qr = Qr.ToDataUrl($"{Nav.BaseUri}verify/{_e.Student?.StudentCode}", 4);

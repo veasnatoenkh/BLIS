@@ -44,6 +44,7 @@ public class SettingsService(IDbContextFactory<AppDbContext> factory)
     public const string SchoolAddress = "School.Address";
     public const string SchoolPhone = "School.Phone";
     public const string SchoolLogo = "School.Logo";
+    public const string DefaultLogo = "/images/logo.png";
     public const string Currency = "School.Currency";
     public const string TelegramToken = "Telegram.BotToken";
     public const string TelegramChatId = "Telegram.ChatId";
