@@ -1,0 +1,133 @@
+@page "/leave"
+@inject IDbContextFactory<AppDbContext> DbFactory
+@inject ISnackbar Snackbar
+@inject ICurrentUser Me
+@inject TelegramService Telegram
+
+<PageHeader Title="@L["Leave requests"]" Subtitle="@L["Students and teachers request leave; admin approves"]">
+    <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="New">@L["New request"]</MudButton>
+</PageHeader>
+
+<MudTabs Rounded="true" Class="mb-3" ActivePanelIndexChanged="@(async i => { _status = (LeaveStatus)i; await Load(); })">
+    <MudTabPanel Text="@L["Pending"]" /><MudTabPanel Text="@L["Approved"]" /><MudTabPanel Text="@L["Rejected"]" />
+</MudTabs>
+
+<MudTable Items="_list" Dense="true" Hover="true" Elevation="1" Breakpoint="Breakpoint.Sm">
+    <HeaderContent>
+        <MudTh>@L["Requested by"]</MudTh><MudTh>@L["For"]</MudTh><MudTh>@L["From"]</MudTh><MudTh>@L["To"]</MudTh><MudTh>@L["Days"]</MudTh><MudTh>@L["Reason"]</MudTh><MudTh>@L["Review"]</MudTh><MudTh></MudTh>
+    </HeaderContent>
+    <RowTemplate>
+        <MudTd DataLabel="@L["Requested by"]">@context.CreatedBy<div class="mud-text-secondary" style="font-size:.8rem">@L.DateTimeText(context.CreatedAt)</div></MudTd>
+        <MudTd DataLabel="@L["For"]">
+            @if (context.Student != null) { <span>👨‍🎓 @context.Student.Display</span> }
+            else if (context.Teacher != null) { <span>👩‍🏫 @context.Teacher.Display</span> }
+        </MudTd>
+        <MudTd DataLabel="@L["From"]">@L.Date(context.FromDate)</MudTd>
+        <MudTd DataLabel="@L["To"]">@L.Date(context.ToDate)</MudTd>
+        <MudTd DataLabel="@L["Days"]">@((context.ToDate - context.FromDate).Days + 1)</MudTd>
+        <MudTd DataLabel="@L["Reason"]">@context.Reason</MudTd>
+        <MudTd DataLabel="@L["Review"]">@context.ReviewedBy @context.ReviewNote</MudTd>
+        <MudTd>
+            @if (context.Status == LeaveStatus.Pending && _isAdmin)
+            {
+                <MudButton Size="Size.Small" Variant="Variant.Filled" Color="Color.Success" OnClick="@(() => Review(context, LeaveStatus.Approved))">@L["Approve"]</MudButton>
+                <MudButton Size="Size.Small" Color="Color.Error" OnClick="@(() => Review(context, LeaveStatus.Rejected))">@L["Reject"]</MudButton>
+            }
+        </MudTd>
+    </RowTemplate>
+    <NoRecordsContent><MudText Class="pa-4">@L["No records"]</MudText></NoRecordsContent>
+</MudTable>
+
+<MudDialog @bind-Visible="_show" Options="new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true }">
+    <TitleContent><MudText Typo="Typo.h6">@L["New request"]</MudText></TitleContent>
+    <DialogContent>
+        <MudRadioGroup T="string" @bind-Value="_for" Class="mb-2">
+            <MudRadio T="string" Value="@("student")" Color="Color.Primary">@L["Student"]</MudRadio>
+            <MudRadio T="string" Value="@("teacher")" Color="Color.Primary">@L["Teacher"]</MudRadio>
+        </MudRadioGroup>
+        @if (_for == "student")
+        {
+            <MudAutocomplete T="Student" @bind-Value="_student" SearchFunc="Search" ToStringFunc="@(s => s == null ? "" : $"{s.StudentCode} - {s.Display}")" Label="@L["Student"]" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-2" />
+        }
+        else
+        {
+            <MudSelect T="int?" @bind-Value="_edit.TeacherId" Label="@L["Teacher"]" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-2" Disabled="@(!_isAdmin)">
+                @foreach (var t in _teachers) { <MudSelectItem T="int?" Value="@t.Id">@t.Display</MudSelectItem> }
+            </MudSelect>
+        }
+        <div class="d-flex gap-2 mb-2">
+            <MudDatePicker Date="_edit.FromDate" DateChanged="@(d => _edit.FromDate = d ?? DateTime.Today)" Label="@L["From"]" DateFormat="dd/MM/yyyy" Variant="Variant.Outlined" Margin="Margin.Dense" />
+            <MudDatePicker Date="_edit.ToDate" DateChanged="@(d => _edit.ToDate = d ?? DateTime.Today)" Label="@L["To"]" DateFormat="dd/MM/yyyy" Variant="Variant.Outlined" Margin="Margin.Dense" />
+        </div>
+        <MudTextField @bind-Value="_edit.Reason" Label="@L["Reason"]" Lines="3" Variant="Variant.Outlined" Margin="Margin.Dense" />
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="@(() => _show = false)">@L["Cancel"]</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="Save">@L["Submit"]</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private Task<AuthenticationState> Auth { get; set; } = default!;
+    private LeaveStatus _status = LeaveStatus.Pending;
+    private List<LeaveRequest> _list = new();
+    private List<Teacher> _teachers = new();
+    private LeaveRequest _edit = new();
+    private Student? _student;
+    private string _for = "student";
+    private bool _show, _isAdmin;
+    private int? _myTeacherId;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var user = (await Auth).User;
+        _isAdmin = user.IsInRole(Roles.Admin);
+        _myTeacherId = user.TeacherId();
+        await using var db = await DbFactory.CreateDbContextAsync();
+        _teachers = await db.Teachers.Where(t => t.IsActive).OrderBy(t => t.FullName).ToListAsync();
+        await Load();
+    }
+
+    private async Task Load()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var q = db.LeaveRequests.Include(l => l.Student).Include(l => l.Teacher).Where(l => l.Status == _status);
+        if (!_isAdmin) { var me = Me.UserName; q = q.Where(l => l.CreatedBy == me || (l.TeacherId != null && l.TeacherId == _myTeacherId)); }
+        _list = await q.OrderByDescending(l => l.CreatedAt).AsNoTracking().ToListAsync();
+    }
+
+    private void New() { _edit = new LeaveRequest { TeacherId = _myTeacherId }; _student = null; _for = _isAdmin ? "student" : "teacher"; _show = true; }
+
+    private async Task<IEnumerable<Student>> Search(string text, CancellationToken ct)
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var q = db.Students.Where(s => s.Status == StudentStatus.Active);
+        if (!string.IsNullOrWhiteSpace(text)) q = q.Where(s => s.StudentCode.Contains(text) || s.FirstName.Contains(text) || s.LastName.Contains(text) || s.NameKh.Contains(text));
+        return await q.OrderBy(s => s.StudentCode).Take(20).ToListAsync(ct);
+    }
+
+    private async Task Save()
+    {
+        if (_for == "student") { _edit.StudentId = _student?.Id; _edit.TeacherId = null; } else _edit.StudentId = null;
+        if ((_edit.StudentId == null && _edit.TeacherId == null) || string.IsNullOrWhiteSpace(_edit.Reason) || _edit.ToDate < _edit.FromDate)
+        { Snackbar.Add(L["Please fill in the required fields"], Severity.Warning); return; }
+        _edit.CreatedBy = Me.UserName;
+        await using var db = await DbFactory.CreateDbContextAsync();
+        db.LeaveRequests.Add(_edit);
+        await db.SaveChangesAsync();
+        _show = false;
+        Snackbar.Add(L["Request submitted"], Severity.Success);
+        await Load();
+    }
+
+    private async Task Review(LeaveRequest l, LeaveStatus status)
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var x = await db.LeaveRequests.Include(r => r.Student).Include(r => r.Teacher).FirstAsync(r => r.Id == l.Id);
+        x.Status = status; x.ReviewedBy = Me.UserName; x.ReviewedAt = DateTime.Now;
+        await db.SaveChangesAsync();
+        if (status == LeaveStatus.Approved && x.Teacher != null)
+            await Telegram.SendMessageAsync($"🗓 <b>ច្បាប់ឈប់ / Leave approved</b>\n👩‍🏫 {TelegramService.Esc(x.Teacher.Display)}\n{x.FromDate:dd/MM} → {x.ToDate:dd/MM}\n{TelegramService.Esc(x.Reason)}");
+        await Load();
+    }
+}

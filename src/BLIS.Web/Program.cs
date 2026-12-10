@@ -38,7 +38,7 @@ builder.Services.AddIdentity<AppUser, IdentityRole>(o =>
 builder.Services.ConfigureApplicationCookie(o =>
 {
     o.LoginPath = "/account/login";
-    o.AccessDeniedPath = "/account/login";
+    o.AccessDeniedPath = "/account/denied";
     o.ExpireTimeSpan = TimeSpan.FromDays(7);
     o.SlidingExpiration = true;
 });

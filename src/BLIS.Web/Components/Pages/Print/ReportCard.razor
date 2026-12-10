@@ -1,0 +1,78 @@
+@page "/print/report-card/{StudentId:int}"
+@layout PrintLayout
+@inject IDbContextFactory<AppDbContext> DbFactory
+
+<PageTitle>Report card</PageTitle>
+<div class="no-print mb-3" style="max-width:300px">
+    <MudSelect T="int?" Value="_semId" ValueChanged="@(async v => { _semId = v; await Load(); })" Label="@L["Semester"]" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true">
+        @foreach (var s in _semesters) { <MudSelectItem T="int?" Value="@s.Id">@s.AcademicYear?.Name - @s.Name</MudSelectItem> }
+    </MudSelect>
+</div>
+@if (_s != null)
+{
+    <div class="receipt" style="max-width:820px">
+        <SchoolHeader>
+            <div style="text-align:right"><div class="moul">ព្រឹត្តិបត្រពិន្ទុ</div><b>REPORT CARD</b><div>@_semName</div></div>
+        </SchoolHeader>
+        <table class="report-table" style="margin-bottom:12px">
+            <tr><th>អត្តលេខ / ID</th><td>@_s.StudentCode</td><th>ថ្នាក់ / Class</th><td>@_s.Class?.Name</td></tr>
+            <tr><th>ឈ្មោះ / Name</th><td>@_s.Display</td><th>ភេទ / Gender</th><td>@(_s.Gender == Gender.Female ? "ស្រី / F" : "ប្រុស / M")</td></tr>
+        </table>
+        <table class="report-table">
+            <thead><tr><th>មុខវិជ្ជា / Subject</th><th>ការប្រឡង / Exam</th><th>ពិន្ទុ / Score</th><th>%</th><th>និទ្ទេស / Grade</th></tr></thead>
+            <tbody>
+                @foreach (var g in _grades)
+                {
+                    <tr><td>@(g.Exam?.Subject?.NameKh) @(g.Exam?.Subject?.Name ?? g.Exam?.Course?.Name)</td><td>@g.Exam?.Name</td><td>@g.Score / @g.Exam?.MaxScore</td>
+                        <td>@(g.Score != null && g.Exam!.MaxScore > 0 ? (g.Score.Value / g.Exam.MaxScore * 100).ToString("0") : "")</td><td><b>@BLIS.Web.Components.Pages.ExamDetail.Letter(g.Score, g.Exam?.MaxScore ?? 100)</b></td></tr>
+                }
+            </tbody>
+            <tfoot><tr><th colspan="3">មធ្យមភាគ / Average</th><th>@(_avg?.ToString("0.0") ?? "—")</th><th>@BLIS.Web.Components.Pages.ExamDetail.Letter(_avg, 100)</th></tr></tfoot>
+        </table>
+        <table class="report-table" style="margin-top:12px">
+            <tr><th>វត្តមាន / Present</th><td>@_present</td><th>អវត្តមាន / Absent</th><td>@_absent</td><th>ច្បាប់ / Permission</th><td>@_perm</td><th>យឺត / Late</th><td>@_late</td></tr>
+        </table>
+        <div style="display:flex;justify-content:space-between;margin-top:50px">
+            <div style="text-align:center">អាណាព្យាបាល / Parent<br /><br /><br />__________________</div>
+            <div style="text-align:center">គ្រូបន្ទុកថ្នាក់ / Homeroom teacher<br /><br /><br />__________________</div>
+            <div style="text-align:center">នាយកសាលា / Director<br /><br /><br />__________________</div>
+        </div>
+    </div>
+}
+@code {
+    [Parameter] public int StudentId { get; set; }
+    private Student? _s;
+    private List<Semester> _semesters = new();
+    private int? _semId;
+    private string _semName = "";
+    private List<Grade> _grades = new();
+    private decimal? _avg;
+    private int _present, _absent, _perm, _late;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        _semesters = await db.Semesters.Include(s => s.AcademicYear).OrderByDescending(s => s.StartDate).ToListAsync();
+        var today = DateTime.Today;
+        _semId ??= _semesters.FirstOrDefault(s => s.StartDate <= today && s.EndDate >= today)?.Id ?? _semesters.FirstOrDefault()?.Id;
+        await Load();
+    }
+
+    private async Task Load()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        _s = await db.Students.Include(s => s.Class).AsNoTracking().FirstOrDefaultAsync(s => s.Id == StudentId);
+        var sem = _semesters.FirstOrDefault(s => s.Id == _semId);
+        _semName = sem == null ? "" : $"{sem.AcademicYear?.Name} · {sem.Name}";
+        var q = db.Grades.Include(g => g.Exam).ThenInclude(e => e!.Subject).Include(g => g.Exam).ThenInclude(e => e!.Course).Where(g => g.StudentId == StudentId);
+        if (_semId != null) q = q.Where(g => g.Exam!.SemesterId == _semId);
+        _grades = (await q.AsNoTracking().ToListAsync()).OrderBy(g => g.Exam?.Subject?.Name).ThenBy(g => g.Exam?.Date).ToList();
+        var pct = _grades.Where(g => g.Score != null && g.Exam!.MaxScore > 0).Select(g => g.Score!.Value / g.Exam!.MaxScore * 100).ToList();
+        _avg = pct.Count > 0 ? pct.Average() : null;
+        var aq = db.Attendance.Where(a => a.StudentId == StudentId);
+        if (sem != null) aq = aq.Where(a => a.Date >= sem.StartDate && a.Date <= sem.EndDate);
+        var att = await aq.Select(a => a.Status).ToListAsync();
+        _present = att.Count(a => a == AttendanceStatus.Present); _absent = att.Count(a => a == AttendanceStatus.Absent);
+        _perm = att.Count(a => a == AttendanceStatus.Permission); _late = att.Count(a => a == AttendanceStatus.Late);
+    }
+}

@@ -1,0 +1,77 @@
+@page "/reports"
+@attribute [Authorize(Roles = Roles.Admin)]
+@inject ExcelService Excel
+@inject BrowserService Browser
+@inject DriveExportService DriveExport
+@inject GoogleDriveService Drive
+@inject ISnackbar Snackbar
+
+<PageHeader Title="@L["Reports & export"]" Subtitle="@L["Download Excel or send it to Google Drive"]" />
+
+<MudPaper Class="pa-3 mb-3 card d-flex flex-wrap gap-2 align-center" Elevation="1">
+    <MudText Typo="Typo.subtitle2">@L["Attendance period"]:</MudText>
+    <MudDatePicker Date="_from" DateChanged="@(d => _from = d ?? DateTime.Today)" Label="@L["From"]" DateFormat="dd/MM/yyyy" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width:170px" />
+    <MudDatePicker Date="_to" DateChanged="@(d => _to = d ?? DateTime.Today)" Label="@L["To"]" DateFormat="dd/MM/yyyy" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width:170px" />
+    <MudSpacer />
+    @if (!_driveConnected) { <MudAlert Severity="Severity.Warning" Dense="true">@L["Google Drive is not connected yet (see Settings)"]</MudAlert> }
+</MudPaper>
+
+<MudGrid Spacing="3">
+    @foreach (var r in _reports)
+    {
+        <MudItem xs="12" sm="6" md="4">
+            <MudPaper Class="pa-4 card" Elevation="1">
+                <div class="d-flex align-center gap-3 mb-3">
+                    <MudAvatar Color="Color.Primary" Variant="Variant.Outlined"><MudIcon Icon="@r.Icon" /></MudAvatar>
+                    <div><MudText Typo="Typo.h6">@L[r.Title]</MudText><MudText Typo="Typo.caption">@L[r.Desc]</MudText></div>
+                </div>
+                <div class="d-flex gap-2 flex-wrap">
+                    <MudButton Variant="Variant.Filled" Color="Color.Success" Size="Size.Small" StartIcon="@Icons.Material.Filled.Download" OnClick="@(() => Download(r.Kind))">Excel</MudButton>
+                    <MudButton Variant="Variant.Outlined" Color="Color.Primary" Size="Size.Small" StartIcon="@Icons.Material.Filled.CloudUpload" Disabled="@(_busy || !_driveConnected)" OnClick="@(() => ToDrive(r.Kind, r.Title))">Google Drive</MudButton>
+                </div>
+            </MudPaper>
+        </MudItem>
+    }
+    <MudItem xs="12" sm="6" md="4">
+        <MudPaper Class="pa-4 card" Elevation="1">
+            <MudText Typo="Typo.h6" Class="mb-2">🖨 @L["Printable reports"]</MudText>
+            <MudList T="string" Dense="true">
+                <MudListItem Href="/attendance/report" Icon="@Icons.Material.Filled.FactCheck">@L["Attendance report"]</MudListItem>
+                <MudListItem Href="/finance" Icon="@Icons.Material.Filled.AccountBalanceWallet">@L["Income & expenses"]</MudListItem>
+                <MudListItem Href="/salary" Icon="@Icons.Material.Filled.Payments">@L["Payroll"]</MudListItem>
+                <MudListItem Href="/id-cards" Icon="@Icons.Material.Filled.QrCode2">@L["ID cards"]</MudListItem>
+            </MudList>
+            <MudText Typo="Typo.caption">@L["Use Print / PDF and choose 'Save as PDF' to get a PDF file."]</MudText>
+        </MudPaper>
+    </MudItem>
+</MudGrid>
+
+@code {
+    private record Report(string Kind, string Title, string Desc, string Icon);
+    private readonly List<Report> _reports = new()
+    {
+        new("all", "Full export (all data)", "All sheets in one workbook - also a backup", Icons.Material.Filled.Inventory2),
+        new("students", "Students", "Student list with class and parents", Icons.Material.Filled.School),
+        new("teachers", "Teachers", "Teacher list with salary info", Icons.Material.Filled.Badge),
+        new("attendance", "Attendance", "Daily records and summary for the period", Icons.Material.Filled.FactCheck),
+        new("grades", "Grades", "All exam scores", Icons.Material.Filled.Grading),
+        new("fees", "Fees & payments", "Fees, balances and receipts", Icons.Material.Filled.RequestQuote),
+        new("finance", "Finance", "Income, expenses and salaries", Icons.Material.Filled.AccountBalanceWallet),
+    };
+    private DateTime _from = new(DateTime.Today.Year, DateTime.Today.Month, 1), _to = DateTime.Today;
+    private bool _busy, _driveConnected;
+
+    protected override async Task OnInitializedAsync() => _driveConnected = await Drive.IsConnectedAsync();
+
+    private async Task Download(string kind)
+        => await Browser.DownloadAsync($"BLIS_{kind}_{DateTime.Now:yyyyMMdd_HHmm}.xlsx", await Excel.ExportAsync(kind, _from, _to), ExcelService.Mime);
+
+    private async Task ToDrive(string kind, string title)
+    {
+        _busy = true;
+        var (ok, msg) = await DriveExport.ExportAsync(kind, L[title], _from, _to);
+        _busy = false;
+        if (ok) Snackbar.Add(L["Uploaded to Google Drive"], Severity.Success, c => { c.Action = L["Open"]; c.OnClick = async _ => await Browser.OpenAsync(msg); });
+        else Snackbar.Add(msg, Severity.Error);
+    }
+}

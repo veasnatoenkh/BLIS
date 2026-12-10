@@ -1,0 +1,46 @@
+@page "/print/certificate/{Id:int}"
+@layout PrintLayout
+@inject IDbContextFactory<AppDbContext> DbFactory
+@inject QrService Qr
+@inject NavigationManager Nav
+@inject SettingsService Settings
+
+<PageTitle>Certificate</PageTitle>
+<style>@@page { size: A4 landscape; }</style>
+@if (_e != null)
+{
+    <div class="certificate">
+        <div class="moul" style="color:#1E3A8A;font-size:1.1rem">@_schoolKh</div>
+        <div style="font-weight:700;letter-spacing:2px">@_school.ToUpperInvariant()</div>
+        <h1>វិញ្ញាបនបត្រ</h1>
+        <div style="font-size:1.4rem;letter-spacing:6px;color:#8B6508">CERTIFICATE OF COMPLETION</div>
+        <div style="margin-top:14px">សូមបញ្ជាក់ថា / This is to certify that</div>
+        <div class="name">@_e.Student?.NameKh <span style="font-weight:400">(@_e.Student?.FullName)</span></div>
+        <div>បានបញ្ចប់វគ្គសិក្សាដោយជោគជ័យ / has successfully completed the course</div>
+        <div style="font-size:1.5rem;font-weight:700;margin:8px 0;color:#1E3A8A">@(_e.Course?.NameKh) — @_e.Course?.Name</div>
+        <div>
+            @if (_e.Course?.TotalHours > 0) { <span>@_e.Course.TotalHours ម៉ោង / hours · </span> }
+            @if (!string.IsNullOrEmpty(_e.FinalGrade)) { <span>និទ្ទេស / Grade: <b>@_e.FinalGrade</b> · </span> }
+            ថ្ងៃបញ្ចប់ / Completed: <b>@_e.CompletedDate?.ToString("dd/MM/yyyy")</b>
+        </div>
+        <div class="sig">
+            <div>គ្រូបង្រៀន / Instructor<br /><b>@_e.Course?.Teacher?.FullName</b></div>
+            <img src="@_qr" style="width:80px;height:80px" alt="QR" />
+            <div>នាយកសាលា / Director</div>
+        </div>
+        <div style="position:absolute;bottom:14px;right:24px;font-size:.8rem;color:#666">Nº @_e.CertificateNo</div>
+    </div>
+}
+@code {
+    [Parameter] public int Id { get; set; }
+    private CourseEnrollment? _e;
+    private string _school = "", _schoolKh = "", _qr = "";
+    protected override async Task OnParametersSetAsync()
+    {
+        _school = await Settings.GetAsync(SettingsService.SchoolName, "BLIS");
+        _schoolKh = await Settings.GetAsync(SettingsService.SchoolNameKh, "");
+        await using var db = await DbFactory.CreateDbContextAsync();
+        _e = await db.CourseEnrollments.Include(e => e.Student).Include(e => e.Course).ThenInclude(c => c!.Teacher).AsNoTracking().FirstOrDefaultAsync(e => e.Id == Id && e.CertificateNo != null);
+        if (_e != null) _qr = Qr.ToDataUrl($"{Nav.BaseUri}verify/{_e.Student?.StudentCode}", 4);
+    }
+}

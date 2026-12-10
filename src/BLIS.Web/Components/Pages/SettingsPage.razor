@@ -1,0 +1,173 @@
+@page "/settings"
+@attribute [Authorize(Roles = Roles.Admin)]
+@inject SettingsService Settings
+@inject TelegramService Telegram
+@inject GoogleDriveService Drive
+@inject BackupService Backup
+@inject ISnackbar Snackbar
+@inject NavigationManager Nav
+@inject FileStorageService Files
+@inject NotificationService Notify
+
+<PageHeader Title="@L["Settings"]">
+    <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Save" OnClick="Save">@L["Save"]</MudButton>
+</PageHeader>
+
+@if (_s == null) { <MudProgressLinear Indeterminate /> }
+else
+{
+    <MudTabs Rounded="true" ApplyEffectsToContainer="true" PanelClass="pt-3">
+        <MudTabPanel Text="@L["School"]" Icon="@Icons.Material.Filled.School">
+            <MudPaper Class="pa-4 card" Elevation="1">
+                <MudGrid Spacing="2">
+                    <MudItem xs="12" sm="6"><MudTextField @bind-Value="_s[SettingsService.SchoolNameKh]" Label="@L["School name (Khmer)"]" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+                    <MudItem xs="12" sm="6"><MudTextField @bind-Value="_s[SettingsService.SchoolName]" Label="@L["School name (English)"]" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+                    <MudItem xs="12" sm="8"><MudTextField @bind-Value="_s[SettingsService.SchoolAddress]" Label="@L["Address"]" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+                    <MudItem xs="12" sm="4"><MudTextField @bind-Value="_s[SettingsService.SchoolPhone]" Label="@L["Phone"]" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+                    <MudItem xs="12" Class="d-flex align-center gap-3">
+                        @if (!string.IsNullOrEmpty(_s[SettingsService.SchoolLogo])) { <img src="@_s[SettingsService.SchoolLogo]" style="height:60px" alt="logo" /> }
+                        <MudFileUpload T="IBrowserFile" Accept="image/*" FilesChanged="UploadLogo">
+                            <ActivatorContent><MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Image">@L["Upload logo"]</MudButton></ActivatorContent>
+                        </MudFileUpload>
+                    </MudItem>
+                </MudGrid>
+            </MudPaper>
+        </MudTabPanel>
+
+        <MudTabPanel Text="Telegram" Icon="@Icons.Material.Filled.Send">
+            <MudPaper Class="pa-4 card" Elevation="1">
+                <MudGrid Spacing="2">
+                    <MudItem xs="12" sm="7"><MudTextField @bind-Value="_s[SettingsService.TelegramToken]" Label="Bot token" InputType="InputType.Password" Variant="Variant.Outlined" Margin="Margin.Dense" HelperText="@L["From @BotFather"]" /></MudItem>
+                    <MudItem xs="12" sm="5"><MudTextField @bind-Value="_s[SettingsService.TelegramChatId]" Label="Chat ID" Variant="Variant.Outlined" Margin="Margin.Dense" HelperText="@L["Group chat id, usually starts with -100"]" /></MudItem>
+                    <MudItem xs="12" sm="6"><MudSwitch T="bool" Value="B(SettingsService.TelegramNotifyEnrollment)" ValueChanged="@(v => SetB(SettingsService.TelegramNotifyEnrollment, v))" Label="@L["Notify new enrollment applications"]" Color="Color.Primary" /></MudItem>
+                    <MudItem xs="12" sm="6"><MudSwitch T="bool" Value="B(SettingsService.TelegramNotifyAbsence)" ValueChanged="@(v => SetB(SettingsService.TelegramNotifyAbsence, v))" Label="@L["Notify repeated absences"]" Color="Color.Primary" /></MudItem>
+                    <MudItem xs="12" sm="6"><MudSwitch T="bool" Value="B(SettingsService.TelegramNotifyFees)" ValueChanged="@(v => SetB(SettingsService.TelegramNotifyFees, v))" Label="@L["Daily fee due reminders"]" Color="Color.Primary" /></MudItem>
+                    <MudItem xs="6" sm="3"><MudTextField @bind-Value="_s[SettingsService.AbsenceThreshold]" Label="@L["Absences in 7 days to alert"]" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+                    <MudItem xs="6" sm="3"><MudTextField @bind-Value="_s[SettingsService.FeeReminderDays]" Label="@L["Remind days before due"]" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+                    <MudItem xs="12" Class="d-flex gap-2 flex-wrap">
+                        <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Send" OnClick="TestTelegram">@L["Save & send test message"]</MudButton>
+                        <MudButton Variant="Variant.Outlined" OnClick="RunReminders">@L["Send fee reminders now"]</MudButton>
+                    </MudItem>
+                </MudGrid>
+                <MudAlert Severity="Severity.Info" Class="mt-3" Style="white-space:pre-line">@L["TELEGRAM_HELP"]</MudAlert>
+            </MudPaper>
+        </MudTabPanel>
+
+        <MudTabPanel Text="Google Drive" Icon="@Icons.Material.Filled.CloudUpload">
+            <MudPaper Class="pa-4 card" Elevation="1">
+                <div class="d-flex align-center gap-2 mb-3">
+                    @if (_driveConnected) { <StatusChip Text="@L["Connected"]" Color="Color.Success" /> } else { <StatusChip Text="@L["Not connected"]" Color="Color.Default" /> }
+                </div>
+                <MudGrid Spacing="2">
+                    <MudItem xs="12" sm="6"><MudTextField @bind-Value="_s[SettingsService.DriveClientId]" Label="OAuth Client ID" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+                    <MudItem xs="12" sm="6"><MudTextField @bind-Value="_s[SettingsService.DriveClientSecret]" Label="OAuth Client secret" InputType="InputType.Password" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+                    <MudItem xs="12"><MudTextField @bind-Value="_s[SettingsService.DriveFolderId]" Label="@L["Drive folder ID (optional)"]" Variant="Variant.Outlined" Margin="Margin.Dense" HelperText="@L["The part after /folders/ in the folder link"]" /></MudItem>
+                    <MudItem xs="12" sm="4"><MudSwitch T="bool" Value="B(SettingsService.DriveDaily)" ValueChanged="@(v => SetB(SettingsService.DriveDaily, v))" Label="@L["Daily export"]" Color="Color.Primary" /></MudItem>
+                    <MudItem xs="12" sm="4"><MudSwitch T="bool" Value="B(SettingsService.DriveMonthly)" ValueChanged="@(v => SetB(SettingsService.DriveMonthly, v))" Label="@L["Monthly report (1st of month)"]" Color="Color.Primary" /></MudItem>
+                    <MudItem xs="12" sm="4"><MudSwitch T="bool" Value="B(SettingsService.DrivePostToTelegram)" ValueChanged="@(v => SetB(SettingsService.DrivePostToTelegram, v))" Label="@L["Post file link to Telegram"]" Color="Color.Primary" /></MudItem>
+                    <MudItem xs="12">
+                        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Link" OnClick="ConnectDrive">@L["Save & connect Google Drive"]</MudButton>
+                    </MudItem>
+                </MudGrid>
+                <MudAlert Severity="Severity.Info" Class="mt-3" Style="white-space:pre-line">@L["DRIVE_HELP"]
+Redirect URI: @($"{Nav.BaseUri}google/callback")</MudAlert>
+            </MudPaper>
+        </MudTabPanel>
+
+        <MudTabPanel Text="@L["Backup & schedule"]" Icon="@Icons.Material.Filled.Backup">
+            <MudPaper Class="pa-4 card" Elevation="1">
+                <MudGrid Spacing="2">
+                    <MudItem xs="12" sm="4"><MudSwitch T="bool" Value="B(SettingsService.BackupDaily)" ValueChanged="@(v => SetB(SettingsService.BackupDaily, v))" Label="@L["Automatic daily backup"]" Color="Color.Primary" /></MudItem>
+                    <MudItem xs="6" sm="4"><MudTextField @bind-Value="_s[SettingsService.BackupKeepDays]" Label="@L["Keep backups (days)"]" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+                    <MudItem xs="6" sm="4"><MudTextField @bind-Value="_s[SettingsService.JobHour]" Label="@L["Daily jobs run after (hour 0-23)"]" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+                    <MudItem xs="12"><MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Backup" OnClick="BackupNow" Disabled="_busy">@L["Backup now"]</MudButton></MudItem>
+                </MudGrid>
+                <MudText Typo="Typo.caption" Class="mt-2 d-block">@L["Backup folder"]: @Backup.BackupDir</MudText>
+                <MudSimpleTable Dense="true" Class="mt-2">
+                    <tbody>
+                        @foreach (var f in _backups.Take(15))
+                        {
+                            <tr><td>@f.Name</td><td>@L.DateTimeText(f.CreationTime)</td><td>@($"{f.Length / 1024.0:0} KB")</td><td><MudLink Href="@($"/backups/{f.Name}")" Target="_blank">@L["Download"]</MudLink></td></tr>
+                        }
+                    </tbody>
+                </MudSimpleTable>
+            </MudPaper>
+        </MudTabPanel>
+    </MudTabs>
+}
+
+@code {
+    [SupplyParameterFromQuery(Name = "drive")] public string? DriveResult { get; set; }
+    private static readonly string[] Keys =
+    {
+        SettingsService.SchoolName, SettingsService.SchoolNameKh, SettingsService.SchoolAddress, SettingsService.SchoolPhone, SettingsService.SchoolLogo,
+        SettingsService.TelegramToken, SettingsService.TelegramChatId, SettingsService.TelegramNotifyEnrollment, SettingsService.TelegramNotifyAbsence,
+        SettingsService.TelegramNotifyFees, SettingsService.AbsenceThreshold, SettingsService.FeeReminderDays,
+        SettingsService.DriveClientId, SettingsService.DriveClientSecret, SettingsService.DriveFolderId, SettingsService.DriveDaily,
+        SettingsService.DriveMonthly, SettingsService.DrivePostToTelegram, SettingsService.BackupDaily, SettingsService.BackupKeepDays, SettingsService.JobHour
+    };
+    private Dictionary<string, string>? _s;
+    private bool _driveConnected, _busy;
+    private List<FileInfo> _backups = new();
+
+    private bool B(string key) => bool.TryParse(_s![key], out var b) && b;
+    private void SetB(string key, bool v) => _s![key] = v.ToString().ToLowerInvariant();
+
+    protected override async Task OnInitializedAsync()
+    {
+        var all = await Settings.GetAllAsync();
+        _s = Keys.ToDictionary(k => k, k => all.GetValueOrDefault(k, ""));
+        if (string.IsNullOrEmpty(_s[SettingsService.DrivePostToTelegram])) _s[SettingsService.DrivePostToTelegram] = "true";
+        _driveConnected = await Drive.IsConnectedAsync();
+        _backups = Backup.List().ToList();
+        if (DriveResult == "ok") Snackbar.Add(L["Google Drive connected"], Severity.Success);
+        else if (DriveResult == "fail") Snackbar.Add(L["Google Drive connection failed"], Severity.Error);
+    }
+
+    private async Task Save()
+    {
+        await Settings.SetManyAsync(_s!);
+        Snackbar.Add(L["Saved"], Severity.Success);
+    }
+
+    private async Task UploadLogo(IBrowserFile f)
+    {
+        await using var s = f.OpenReadStream(3 * 1024 * 1024);
+        _s![SettingsService.SchoolLogo] = await Files.SaveAsync(s, "school", Path.GetExtension(f.Name));
+    }
+
+    private async Task TestTelegram()
+    {
+        await Save();
+        var (ok, err) = await Telegram.SendMessageAsync("✅ BLIS: Telegram ភ្ជាប់បានជោគជ័យ / connected successfully");
+        Snackbar.Add(ok ? L["Test message sent"] : $"Telegram: {err}", ok ? Severity.Success : Severity.Error);
+    }
+
+    private async Task RunReminders()
+    {
+        await Save();
+        await Notify.FeeRemindersAsync();
+        Snackbar.Add(L["Done"], Severity.Info);
+    }
+
+    private async Task ConnectDrive()
+    {
+        await Save();
+        var url = await Drive.GetAuthorizeUrlAsync($"{Nav.BaseUri}google/callback");
+        if (url == null) { Snackbar.Add(L["Enter the Client ID and secret first"], Severity.Warning); return; }
+        Nav.NavigateTo(url, forceLoad: true);
+    }
+
+    private async Task BackupNow()
+    {
+        _busy = true;
+        try
+        {
+            var file = await Backup.BackupNowAsync();
+            Snackbar.Add($"{L["Backup created"]}: {Path.GetFileName(file)}", Severity.Success);
+        }
+        catch (Exception ex) { Snackbar.Add(ex.Message, Severity.Error); }
+        _backups = Backup.List().ToList();
+        _busy = false;
+    }
+}

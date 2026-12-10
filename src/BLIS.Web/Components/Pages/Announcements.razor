@@ -1,0 +1,109 @@
+@page "/announcements"
+@inject IDbContextFactory<AppDbContext> DbFactory
+@inject ISnackbar Snackbar
+@inject ICurrentUser Me
+@inject TelegramService Telegram
+
+<PageHeader Title="@L["Announcements"]" Subtitle="@L["Meetings and announcements, sent to the Telegram group"]">
+    <AuthorizeView Roles="@Roles.Admin">
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Campaign" OnClick="New">@L["New announcement"]</MudButton>
+    </AuthorizeView>
+</PageHeader>
+
+<MudGrid Spacing="3">
+    @foreach (var a in _list)
+    {
+        <MudItem xs="12" md="6">
+            <MudCard Elevation="1" Class="card">
+                <MudCardHeader>
+                    <CardHeaderAvatar><MudAvatar Color="@(a.EventDate >= DateTime.Today ? Color.Primary : Color.Default)"><MudIcon Icon="@Icons.Material.Filled.Event" /></MudAvatar></CardHeaderAvatar>
+                    <CardHeaderContent>
+                        <MudText Typo="Typo.h6">@a.Title</MudText>
+                        <MudText Typo="Typo.caption">@L.DateTimeText(a.EventDate) @(string.IsNullOrEmpty(a.Location) ? "" : $"· 📍 {a.Location}")</MudText>
+                    </CardHeaderContent>
+                    <CardHeaderActions>
+                        @if (a.SentToTelegram) { <MudTooltip Text="Telegram ✓"><MudIcon Icon="@Icons.Material.Filled.Send" Color="Color.Info" /></MudTooltip> }
+                    </CardHeaderActions>
+                </MudCardHeader>
+                <MudCardContent><MudText Style="white-space:pre-line">@a.Message</MudText></MudCardContent>
+                <AuthorizeView Roles="@Roles.Admin">
+                    <MudCardActions>
+                        <MudButton Size="Size.Small" StartIcon="@Icons.Material.Filled.Send" OnClick="@(() => Send(a))">@L["Send to Telegram"]</MudButton>
+                        <MudButton Size="Size.Small" Color="Color.Error" OnClick="@(() => Delete(a))">@L["Delete"]</MudButton>
+                    </MudCardActions>
+                </AuthorizeView>
+            </MudCard>
+        </MudItem>
+    }
+</MudGrid>
+
+<MudDialog @bind-Visible="_show" Options="new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true }">
+    <TitleContent><MudText Typo="Typo.h6">@L["New announcement"]</MudText></TitleContent>
+    <DialogContent>
+        <MudTextField @bind-Value="_edit.Title" Label="@L["Title (e.g. Teachers meeting)"]" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-2" />
+        <div class="d-flex gap-2 mb-2">
+            <MudDatePicker @bind-Date="_date" Label="@L["Date"]" DateFormat="dd/MM/yyyy" Variant="Variant.Outlined" Margin="Margin.Dense" />
+            <MudTimePicker @bind-Time="_time" Label="@L["Time"]" Variant="Variant.Outlined" Margin="Margin.Dense" AmPm="false" />
+        </div>
+        <MudTextField @bind-Value="_edit.Location" Label="@L["Location"]" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-2" />
+        <MudTextField @bind-Value="_edit.Message" Label="@L["Message"]" Lines="5" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-2" />
+        <MudCheckBox @bind-Value="_send" Label="@L["Send to Telegram group now"]" Color="Color.Primary" />
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="@(() => _show = false)">@L["Cancel"]</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="Save">@L["Save"]</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    private List<Announcement> _list = new();
+    private Announcement _edit = new();
+    private DateTime? _date;
+    private TimeSpan? _time;
+    private bool _show, _send = true;
+
+    protected override async Task OnInitializedAsync() => await Load();
+    private async Task Load()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        _list = await db.Announcements.OrderByDescending(a => a.CreatedAt).Take(100).AsNoTracking().ToListAsync();
+    }
+    private void New() { _edit = new(); _date = DateTime.Today.AddDays(1); _time = TimeSpan.FromHours(8); _send = true; _show = true; }
+
+    private async Task Save()
+    {
+        if (string.IsNullOrWhiteSpace(_edit.Title)) { Snackbar.Add(L["Please fill in the required fields"], Severity.Warning); return; }
+        _edit.EventDate = _date?.Date + (_time ?? TimeSpan.Zero);
+        _edit.CreatedBy = Me.UserName;
+        await using var db = await DbFactory.CreateDbContextAsync();
+        db.Announcements.Add(_edit);
+        await db.SaveChangesAsync();
+        _show = false;
+        if (_send) await Send(_edit); else await Load();
+    }
+
+    private async Task Send(Announcement a)
+    {
+        var text = $"📢 <b>{TelegramService.Esc(a.Title)}</b>\n" +
+                   (a.EventDate != null ? $"🗓 {a.EventDate:dd/MM/yyyy HH:mm}\n" : "") +
+                   (string.IsNullOrEmpty(a.Location) ? "" : $"📍 {TelegramService.Esc(a.Location)}\n") +
+                   $"\n{TelegramService.Esc(a.Message)}";
+        var (ok, err) = await Telegram.SendMessageAsync(text);
+        if (ok)
+        {
+            await using var db = await DbFactory.CreateDbContextAsync();
+            var x = await db.Announcements.FindAsync(a.Id);
+            if (x != null) { x.SentToTelegram = true; await db.SaveChangesAsync(); }
+            Snackbar.Add(L["Sent to Telegram"], Severity.Success);
+        }
+        else Snackbar.Add($"Telegram: {err}", Severity.Error);
+        await Load();
+    }
+
+    private async Task Delete(Announcement a)
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        db.Announcements.Remove((await db.Announcements.FindAsync(a.Id))!);
+        await db.SaveChangesAsync(); await Load();
+    }
+}

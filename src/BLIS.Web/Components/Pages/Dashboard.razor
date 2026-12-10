@@ -30,7 +30,7 @@ else
         <MudItem xs="12" md="8">
             <MudPaper Class="pa-4 card" Elevation="1">
                 <MudText Typo="Typo.h6">@L["Attendance - last 7 days"]</MudText>
-                <MudChart ChartType="ChartType.Bar" ChartSeries="@_attSeries" XAxisLabels="@_attLabels" Width="100%" Height="300px" />
+                <MudChart ChartType="ChartType.Bar" ChartOptions="_attOpts" ChartSeries="@_attSeries" XAxisLabels="@_attLabels" Width="100%" Height="300px" />
             </MudPaper>
         </MudItem>
         <MudItem xs="12" md="4">
@@ -44,7 +44,7 @@ else
             <MudItem xs="12" md="8">
                 <MudPaper Class="pa-4 card" Elevation="1">
                     <MudText Typo="Typo.h6">@L["Income vs expenses (6 months)"]</MudText>
-                    <MudChart ChartType="ChartType.Line" ChartSeries="@_finSeries" XAxisLabels="@_finLabels" Width="100%" Height="300px" />
+                    <MudChart ChartType="ChartType.Line" ChartOptions="_finOpts" ChartSeries="@_finSeries" XAxisLabels="@_finLabels" Width="100%" Height="300px" />
                 </MudPaper>
             </MudItem>
             <MudItem xs="12" md="4">
@@ -112,6 +112,8 @@ else
 @code {
     [CascadingParameter] private Task<AuthenticationState> Auth { get; set; } = default!;
     private bool _loading = true;
+    private readonly ChartOptions _attOpts = new() { ChartPalette = new[] { "#2563EB", "#DC2626", "#0EA5E9" } };
+    private readonly ChartOptions _finOpts = new() { ChartPalette = new[] { "#16A34A", "#DC2626" } };
     private int _students, _female, _teachers, _classes, _courses, _todayAbsent, _pendingApps, _pendingLeave, _overdueCount;
     private double? _todayRate;
     private decimal _collected, _outstanding, _overdue;
@@ -191,7 +193,7 @@ else
         var tq = db.Timetable.Include(t => t.Class).Include(t => t.Course).Include(t => t.Subject).Include(t => t.Teacher).Where(t => t.Day == today.DayOfWeek);
         var tid = user.TeacherId();
         if (!user.IsInRole(Roles.Admin) && tid != null) tq = tq.Where(t => t.TeacherId == tid);
-        _today = await tq.OrderBy(t => t.StartTime).Take(30).ToListAsync();
+        _today = (await tq.ToListAsync()).OrderBy(t => t.StartTime).Take(30).ToList();
         _events = await db.Announcements.Where(a => a.EventDate >= today).OrderBy(a => a.EventDate).Take(5).ToListAsync();
         _loading = false;
     }

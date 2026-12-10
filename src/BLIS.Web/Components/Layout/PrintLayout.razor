@@ -1,0 +1,26 @@
+@inherits LayoutComponentBase
+@inject BrowserService Browser
+
+<MudThemeProvider Theme="BlisTheme.Theme" IsDarkMode="false" />
+<MudPopoverProvider />
+<MudSnackbarProvider />
+
+<div class="print-page" style="min-height:100vh;padding:16px">
+    <div class="print-toolbar">
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Print" OnClick="@(() => Browser.PrintAsync())">@L["Print / PDF"]</MudButton>
+        <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Close" OnClick="@(() => JS.InvokeVoidAsync("close"))">@L["Close"]</MudButton>
+    </div>
+    @if (_ready) { @Body }
+</div>
+
+@code {
+    [Inject] private IJSRuntime JS { get; set; } = default!;
+    private bool _ready;
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        L.Set(await Browser.GetAsync("blis.lang") ?? "km");
+        _ready = true;
+        StateHasChanged();
+    }
+}

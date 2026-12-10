@@ -1,0 +1,23 @@
+@inject SettingsService Settings
+<div style="display:flex;align-items:center;gap:14px;border-bottom:2px solid #1E3A8A;padding-bottom:10px;margin-bottom:14px">
+    @if (!string.IsNullOrEmpty(_logo)) { <img src="@_logo" style="height:64px" alt="logo" /> } else { <div style="font-size:48px">🎓</div> }
+    <div style="flex:1">
+        <div class="moul" style="font-size:1.2rem;color:#1E3A8A">@_nameKh</div>
+        <div style="font-weight:700;font-size:1.05rem">@_name</div>
+        <div style="font-size:.85rem;color:#555">@_address @(string.IsNullOrEmpty(_phone) ? "" : $"· ☎ {_phone}")</div>
+    </div>
+    @ChildContent
+</div>
+@code {
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    private string _name = "", _nameKh = "", _address = "", _phone = "", _logo = "";
+    protected override async Task OnInitializedAsync()
+    {
+        var s = await Settings.GetAllAsync();
+        _name = s.GetValueOrDefault(SettingsService.SchoolName, "BLIS");
+        _nameKh = s.GetValueOrDefault(SettingsService.SchoolNameKh, "");
+        _address = s.GetValueOrDefault(SettingsService.SchoolAddress, "");
+        _phone = s.GetValueOrDefault(SettingsService.SchoolPhone, "");
+        _logo = s.GetValueOrDefault(SettingsService.SchoolLogo, "");
+    }
+}

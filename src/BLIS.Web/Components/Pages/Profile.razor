@@ -1,0 +1,25 @@
+@page "/profile"
+@inject UserManager<AppUser> Users
+@inject ISnackbar Snackbar
+@using Microsoft.AspNetCore.Identity
+
+<PageHeader Title="@L["My account"]" />
+<MudPaper Class="pa-4 card" Elevation="1" Style="max-width:480px">
+    <MudText Typo="Typo.subtitle1" Class="mb-3">@L["Username"]: <b>@_name</b></MudText>
+    <MudTextField @bind-Value="_current" Label="@L["Current password"]" InputType="InputType.Password" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-2" />
+    <MudTextField @bind-Value="_new" Label="@L["New password"]" InputType="InputType.Password" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-2" HelperText="@L["At least 6 characters, with a number"]" />
+    <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="Change">@L["Change password"]</MudButton>
+</MudPaper>
+@code {
+    [CascadingParameter] private Task<AuthenticationState> Auth { get; set; } = default!;
+    private string _name = "", _current = "", _new = "";
+    protected override async Task OnInitializedAsync() => _name = (await Auth).User.Identity?.Name ?? "";
+    private async Task Change()
+    {
+        var user = await Users.FindByNameAsync(_name);
+        if (user == null) return;
+        var res = await Users.ChangePasswordAsync(user, _current, _new);
+        if (res.Succeeded) { Snackbar.Add(L["Password changed"], Severity.Success); _current = _new = ""; }
+        else Snackbar.Add(string.Join(" ", res.Errors.Select(e => e.Description)), Severity.Error);
+    }
+}

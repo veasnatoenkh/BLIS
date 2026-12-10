@@ -1,0 +1,110 @@
+@page "/users"
+@attribute [Authorize(Roles = Roles.Admin)]
+@inject UserManager<AppUser> Users
+@inject IDbContextFactory<AppDbContext> DbFactory
+@inject ISnackbar Snackbar
+@using Microsoft.AspNetCore.Identity
+
+<PageHeader Title="@L["Users"]" Subtitle="@L["Login accounts for admins and teachers"]">
+    <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.PersonAdd" OnClick="New">@L["Add user"]</MudButton>
+</PageHeader>
+
+<MudTable Items="_list" Dense="true" Hover="true" Elevation="1" Breakpoint="Breakpoint.Sm">
+    <HeaderContent><MudTh>@L["Username"]</MudTh><MudTh>@L["Full name"]</MudTh><MudTh>@L["Role"]</MudTh><MudTh>@L["Teacher"]</MudTh><MudTh>@L["Status"]</MudTh><MudTh></MudTh></HeaderContent>
+    <RowTemplate>
+        <MudTd DataLabel="@L["Username"]"><b>@context.User.UserName</b></MudTd>
+        <MudTd DataLabel="@L["Full name"]">@context.User.FullName</MudTd>
+        <MudTd DataLabel="@L["Role"]"><StatusChip Text="@L[context.Role]" Color="@(context.Role == Roles.Admin ? Color.Primary : Color.Info)" /></MudTd>
+        <MudTd DataLabel="@L["Teacher"]">@_teachers.FirstOrDefault(t => t.Id == context.User.TeacherId)?.Display</MudTd>
+        <MudTd DataLabel="@L["Status"]"><StatusChip Text="@(context.User.IsActive ? L["Active"] : L["Inactive"])" Color="@(context.User.IsActive ? Color.Success : Color.Default)" /></MudTd>
+        <MudTd><MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" OnClick="@(() => Edit(context))" /></MudTd>
+    </RowTemplate>
+</MudTable>
+
+<MudDialog @bind-Visible="_show" Options="new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true }">
+    <TitleContent><MudText Typo="Typo.h6">@(_isNew ? L["Add user"] : L["Edit user"])</MudText></TitleContent>
+    <DialogContent>
+        <MudTextField @bind-Value="_username" Label="@L["Username"]" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-2" Disabled="@(!_isNew)" />
+        <MudTextField @bind-Value="_fullName" Label="@L["Full name"]" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-2" />
+        <MudSelect T="string" @bind-Value="_role" Label="@L["Role"]" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-2">
+            <MudSelectItem T="string" Value="@Roles.Admin">@L["Admin"]</MudSelectItem>
+            <MudSelectItem T="string" Value="@Roles.Teacher">@L["Teacher"]</MudSelectItem>
+        </MudSelect>
+        @if (_role == Roles.Teacher)
+        {
+            <MudSelect T="int?" @bind-Value="_teacherId" Label="@L["Linked teacher profile"]" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-2" Clearable="true">
+                @foreach (var t in _teachers) { <MudSelectItem T="int?" Value="@t.Id">@t.Display</MudSelectItem> }
+            </MudSelect>
+        }
+        <MudTextField @bind-Value="_password" Label="@(_isNew ? L["Password"] : L["New password (leave empty to keep)"])" InputType="InputType.Password" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-2" HelperText="@L["At least 6 characters, with a number"]" />
+        <MudSwitch @bind-Value="_active" Label="@L["Active"]" Color="Color.Success" />
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="@(() => _show = false)">@L["Cancel"]</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="Save">@L["Save"]</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    private record Row(AppUser User, string Role);
+    private List<Row> _list = new();
+    private List<Teacher> _teachers = new();
+    private bool _show, _isNew, _active = true;
+    private string _username = "", _fullName = "", _role = Roles.Teacher, _password = "";
+    private int? _teacherId;
+    private AppUser? _editing;
+
+    protected override async Task OnInitializedAsync() => await Load();
+
+    private async Task Load()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        _teachers = await db.Teachers.OrderBy(t => t.FullName).ToListAsync();
+        var users = await Users.Users.AsNoTracking().OrderBy(u => u.UserName).ToListAsync();
+        var admins = (await Users.GetUsersInRoleAsync(Roles.Admin)).Select(u => u.Id).ToHashSet();
+        _list = users.Select(u => new Row(u, admins.Contains(u.Id) ? Roles.Admin : Roles.Teacher)).ToList();
+    }
+
+    private void New() { _isNew = true; _editing = null; _username = ""; _fullName = ""; _role = Roles.Teacher; _password = ""; _teacherId = null; _active = true; _show = true; }
+    private void Edit(Row r) { _isNew = false; _editing = r.User; _username = r.User.UserName ?? ""; _fullName = r.User.FullName; _role = r.Role; _password = ""; _teacherId = r.User.TeacherId; _active = r.User.IsActive; _show = true; }
+
+    private async Task Save()
+    {
+        IdentityResult res;
+        AppUser user;
+        if (_isNew)
+        {
+            if (string.IsNullOrWhiteSpace(_username) || string.IsNullOrWhiteSpace(_password)) { Snackbar.Add(L["Please fill in the required fields"], Severity.Warning); return; }
+            user = new AppUser { UserName = _username.Trim(), FullName = _fullName, TeacherId = _role == Roles.Teacher ? _teacherId : null, IsActive = _active, EmailConfirmed = true };
+            res = await Users.CreateAsync(user, _password);
+            if (res.Succeeded) res = await Users.AddToRoleAsync(user, _role);
+        }
+        else
+        {
+            user = (await Users.FindByIdAsync(_editing!.Id))!;
+            user.FullName = _fullName; user.TeacherId = _role == Roles.Teacher ? _teacherId : null; user.IsActive = _active;
+            res = await Users.UpdateAsync(user);
+            if (res.Succeeded && !string.IsNullOrWhiteSpace(_password))
+            {
+                var token = await Users.GeneratePasswordResetTokenAsync(user);
+                res = await Users.ResetPasswordAsync(user, token, _password);
+            }
+            if (res.Succeeded)
+            {
+                var roles = await Users.GetRolesAsync(user);
+                if (!roles.Contains(_role))
+                {
+                    if (_role == Roles.Teacher && roles.Contains(Roles.Admin) && (await Users.GetUsersInRoleAsync(Roles.Admin)).Count <= 1)
+                    { Snackbar.Add(L["There must be at least one admin"], Severity.Warning); return; }
+                    await Users.RemoveFromRolesAsync(user, roles);
+                    res = await Users.AddToRoleAsync(user, _role);
+                }
+                await Users.UpdateSecurityStampAsync(user);
+            }
+        }
+        if (!res.Succeeded) { Snackbar.Add(string.Join(" ", res.Errors.Select(e => e.Description)), Severity.Error); return; }
+        _show = false;
+        Snackbar.Add(L["Saved"], Severity.Success);
+        await Load();
+    }
+}

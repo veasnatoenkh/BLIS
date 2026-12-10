@@ -1,0 +1,51 @@
+@page "/audit"
+@attribute [Authorize(Roles = Roles.Admin)]
+@inject IDbContextFactory<AppDbContext> DbFactory
+
+<PageHeader Title="@L["Audit log"]" Subtitle="@L["Who changed what and when"]" />
+
+<MudPaper Class="pa-3 mb-3 card d-flex flex-wrap gap-2 align-center" Elevation="1">
+    <MudTextField @bind-Value="_user" Label="@L["User"]" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width:180px" Clearable="true" />
+    <MudSelect T="string" @bind-Value="_entity" Label="@L["Data"]" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true" Style="max-width:220px">
+        @foreach (var e in _entities) { <MudSelectItem T="string" Value="@e">@e</MudSelectItem> }
+    </MudSelect>
+    <MudDatePicker @bind-Date="_date" Label="@L["Date"]" DateFormat="dd/MM/yyyy" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width:170px" Clearable="true" />
+    <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="Load">@L["Show"]</MudButton>
+</MudPaper>
+
+<MudTable Items="_list" Dense="true" Hover="true" Elevation="1" RowsPerPage="50" Breakpoint="Breakpoint.Sm">
+    <HeaderContent><MudTh>@L["Time"]</MudTh><MudTh>@L["User"]</MudTh><MudTh>@L["Action"]</MudTh><MudTh>@L["Data"]</MudTh><MudTh>ID</MudTh><MudTh>@L["Changes"]</MudTh></HeaderContent>
+    <RowTemplate>
+        <MudTd DataLabel="@L["Time"]" Style="white-space:nowrap">@L.DateTimeText(context.Timestamp)</MudTd>
+        <MudTd DataLabel="@L["User"]">@context.UserName</MudTd>
+        <MudTd DataLabel="@L["Action"]"><StatusChip Text="@L[context.Action]" Color="@(context.Action == "Create" ? Color.Success : context.Action == "Delete" ? Color.Error : Color.Info)" /></MudTd>
+        <MudTd DataLabel="@L["Data"]">@context.Entity</MudTd>
+        <MudTd DataLabel="ID">@context.EntityId</MudTd>
+        <MudTd DataLabel="@L["Changes"]"><code style="font-size:.75rem;word-break:break-all">@(context.Changes.Length > 300 ? context.Changes[..300] + "…" : context.Changes)</code></MudTd>
+    </RowTemplate>
+    <PagerContent><MudTablePager RowsPerPageString="@L["Rows per page"]" /></PagerContent>
+</MudTable>
+
+@code {
+    private List<AuditLog> _list = new();
+    private List<string> _entities = new();
+    private string? _user, _entity;
+    private DateTime? _date;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        _entities = await db.AuditLogs.Select(a => a.Entity).Distinct().OrderBy(x => x).ToListAsync();
+        await Load();
+    }
+
+    private async Task Load()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var q = db.AuditLogs.AsNoTracking();
+        if (!string.IsNullOrWhiteSpace(_user)) q = q.Where(a => a.UserName.Contains(_user));
+        if (!string.IsNullOrWhiteSpace(_entity)) q = q.Where(a => a.Entity == _entity);
+        if (_date != null) { var d = _date.Value.Date; var e = d.AddDays(1); q = q.Where(a => a.Timestamp >= d && a.Timestamp < e); }
+        _list = await q.OrderByDescending(a => a.Id).Take(2000).ToListAsync();
+    }
+}

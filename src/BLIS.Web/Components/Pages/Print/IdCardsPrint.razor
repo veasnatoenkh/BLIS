@@ -1,0 +1,49 @@
+@page "/print/id-cards"
+@attribute [Authorize(Roles = Roles.Admin)]
+@layout PrintLayout
+@inject IDbContextFactory<AppDbContext> DbFactory
+@inject QrService Qr
+@inject NavigationManager Nav
+@inject SettingsService Settings
+
+<PageTitle>ID cards</PageTitle>
+<div class="id-grid">
+    @foreach (var s in _students)
+    {
+        <div class="id-card">
+            <div class="id-card-head"><span>@_school</span><span>STUDENT ID</span></div>
+            <div class="id-card-body">
+                @if (!string.IsNullOrEmpty(s.PhotoPath)) { <img class="id-photo" src="@s.PhotoPath" alt="" /> }
+                else { <div class="id-photo">👤</div> }
+                <div class="id-info">
+                    <div class="nm">@s.NameKh</div>
+                    <div>@s.FullName</div>
+                    <div>ID: <b>@s.StudentCode</b></div>
+                    <div>@s.Class?.Name</div>
+                    <div>DOB: @s.DateOfBirth?.ToString("dd/MM/yyyy")</div>
+                </div>
+                <img class="id-qr" src="@Qr.ToDataUrl($"{Nav.BaseUri}verify/{s.StudentCode}", 4)" alt="QR" />
+            </div>
+        </div>
+    }
+</div>
+@code {
+    [SupplyParameterFromQuery] public string? Ids { get; set; }
+    [SupplyParameterFromQuery(Name = "class")] public int? ClassId { get; set; }
+    private List<Student> _students = new();
+    private string _school = "";
+    protected override async Task OnInitializedAsync()
+    {
+        _school = await Settings.GetAsync(SettingsService.SchoolName, "BLIS");
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var q = db.Students.Include(s => s.Class).AsNoTracking();
+        if (!string.IsNullOrEmpty(Ids))
+        {
+            var ids = Ids.Split(',').Select(x => int.TryParse(x, out var i) ? i : 0).ToList();
+            q = q.Where(s => ids.Contains(s.Id));
+        }
+        else if (ClassId != null) q = q.Where(s => s.ClassId == ClassId && s.Status == StudentStatus.Active);
+        else q = q.Where(s => s.Status == StudentStatus.Active);
+        _students = await q.OrderBy(s => s.StudentCode).ToListAsync();
+    }
+}

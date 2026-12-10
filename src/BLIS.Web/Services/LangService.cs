@@ -11,7 +11,9 @@ public class LangService
     public string Lang { get; private set; } = "km";
     public bool IsKhmer => Lang == "km";
 
-    public string this[string key] => IsKhmer && Translations.Km.TryGetValue(key, out var v) ? v : key;
+    public string this[string key] => IsKhmer
+        ? (Translations.Km.TryGetValue(key, out var v) ? v : key)
+        : (Translations.En.TryGetValue(key, out var e) ? e : key);
 
     public void Set(string lang) => Lang = lang == "en" ? "en" : "km";
 
