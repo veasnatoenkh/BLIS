@@ -160,11 +160,21 @@ public class BrowserService(IJSRuntime js)
     public ValueTask OpenAsync(string url) => js.InvokeVoidAsync("open", url, "_blank");
 }
 
-public class FileStorageService(IWebHostEnvironment env)
+public class FileStorageService(IWebHostEnvironment env, IConfiguration config)
 {
+    /// <summary>Root folder for uploaded files, served at /uploads. Configurable via Storage:UploadsDirectory.</summary>
+    public string UploadsRoot
+    {
+        get
+        {
+            var dir = config["Storage:UploadsDirectory"];
+            return string.IsNullOrWhiteSpace(dir) ? Path.Combine(env.WebRootPath, "uploads") : dir;
+        }
+    }
+
     public async Task<string> SaveAsync(Stream data, string folder, string extension)
     {
-        var dir = Path.Combine(env.WebRootPath, "uploads", folder);
+        var dir = Path.Combine(UploadsRoot, folder);
         Directory.CreateDirectory(dir);
         var name = $"{Guid.NewGuid():N}{extension.ToLowerInvariant()}";
         await using var fs = File.Create(Path.Combine(dir, name));

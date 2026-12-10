@@ -75,6 +75,19 @@ dotnet run --environment Production
 
 ## Deploy (ដាក់ឲ្យប្រើក្នុងសាលា)
 
+### លើ VPS / Internet (ណែនាំ)
+
+មើល **[deploy/GUIDE-km.md](deploy/GUIDE-km.md)** (ជាភាសាខ្មែរ ជំហានម្ដងមួយៗ)។ លើ Ubuntu VPS ថ្មី គ្រាន់តែ៖
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/veasnatoenkh/BLIS/main/deploy/install.sh | bash
+```
+
+វាដំឡើង Docker, BLIS និង Caddy (HTTPS ស្វ័យប្រវត្តិ + WebSocket), Firewall, Backup រៀងរាល់យប់ និងបង្កើតពាក្យសម្ងាត់ admin ចៃដន្យ។
+ទិន្នន័យ (database, រូបថត, backup) នៅក្នុង Docker volume `blis_blis-data` (`/data`)។ Update៖ `/opt/blis/deploy/update.sh`។
+
+### ក្នុង LAN (កុំព្យូទ័រមួយនៅសាលា)
+
 ```bash
 cd src/BLIS.Web
 dotnet publish -c Release -o ../../publish

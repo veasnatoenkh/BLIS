@@ -3,6 +3,8 @@ using BLIS.Web.Components;
 using BLIS.Web.Data;
 using BLIS.Web.Services;
 using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -43,6 +45,19 @@ builder.Services.ConfigureApplicationCookie(o =>
     o.SlidingExpiration = true;
 });
 builder.Services.AddAuthorization();
+
+// ---------- Production hosting (VPS behind a reverse proxy) ----------
+// Keep login cookies valid across restarts/updates by storing the encryption keys on the data volume.
+var keysDir = builder.Configuration["DataProtection:KeysDirectory"];
+if (!string.IsNullOrWhiteSpace(keysDir))
+    builder.Services.AddDataProtection().SetApplicationName("BLIS").PersistKeysToFileSystem(new DirectoryInfo(keysDir));
+// Trust X-Forwarded-Proto/For from the reverse proxy (Caddy) so HTTPS redirects and OAuth callbacks use https.
+builder.Services.Configure<ForwardedHeadersOptions>(o =>
+{
+    o.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto | ForwardedHeaders.XForwardedHost;
+    o.KnownNetworks.Clear();
+    o.KnownProxies.Clear();
+});
 builder.Services.AddCascadingAuthenticationState();
 
 // ---------- UI ----------
@@ -76,6 +91,8 @@ var app = builder.Build();
 using (var scope = app.Services.CreateScope())
     await DbSeeder.SeedAsync(scope.ServiceProvider, app.Configuration, app.Configuration.GetValue("Seed:DemoData", false));
 
+app.UseForwardedHeaders();
+
 if (!app.Environment.IsDevelopment())
 {
     app.UseExceptionHandler("/account/error", createScopeForErrors: true);
@@ -84,6 +101,18 @@ if (!app.Environment.IsDevelopment())
 
 app.UseHttpsRedirection();
 app.UseStaticFiles();
+// Uploaded photos/logos may live outside wwwroot (e.g. on the VPS data volume).
+var uploadsRoot = app.Services.GetRequiredService<FileStorageService>().UploadsRoot;
+var defaultUploads = Path.Combine(app.Environment.WebRootPath, "uploads");
+if (!Path.GetFullPath(uploadsRoot).Equals(Path.GetFullPath(defaultUploads), StringComparison.Ordinal))
+{
+    Directory.CreateDirectory(uploadsRoot);
+    app.UseStaticFiles(new StaticFileOptions
+    {
+        FileProvider = new Microsoft.Extensions.FileProviders.PhysicalFileProvider(uploadsRoot),
+        RequestPath = "/uploads"
+    });
+}
 app.UseAuthentication();
 app.UseAuthorization();
 app.UseAntiforgery();
