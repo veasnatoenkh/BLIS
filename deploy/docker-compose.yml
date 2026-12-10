@@ -1,0 +1,39 @@
+name: blis
+# BLIS production stack: the app + Caddy (automatic HTTPS, WebSockets for Blazor Server).
+# Settings come from deploy/.env (created by install.sh, never committed).
+services:
+  blis:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    image: blis:latest
+    restart: unless-stopped
+    environment:
+      Seed__AdminUser: ${ADMIN_USER:-admin}
+      Seed__AdminPassword: ${ADMIN_PASSWORD:?ADMIN_PASSWORD missing in .env}
+      Seed__DemoData: "false"
+    volumes:
+      - blis-data:/data
+    expose:
+      - "8080"
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    depends_on:
+      - blis
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      DOMAIN: ${DOMAIN:?DOMAIN missing in .env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+
+volumes:
+  blis-data:
+  caddy-data:
+  caddy-config:
