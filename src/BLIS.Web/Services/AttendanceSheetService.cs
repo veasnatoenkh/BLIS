@@ -9,7 +9,7 @@ namespace BLIS.Web.Services;
 /// download per class / program time slot, print, mark C/A/P by hand, then upload back.
 /// Column AL (hidden) keeps the student code and AL1 the sheet target, so the upload knows what to record.
 /// </summary>
-public class AttendanceSheetService(IDbContextFactory<AppDbContext> factory, SettingsService settings)
+public class AttendanceSheetService(IDbContextFactory<AppDbContext> factory)
 {
     public const string Font = "Khmer OS Siemreap";
     private const int FirstRow = 5, FirstDayCol = 4, TotalCol = 35, CodeCol = 38; // D..AH = 31 days, AI..AK totals, AL code
@@ -58,11 +58,19 @@ public class AttendanceSheetService(IDbContextFactory<AppDbContext> factory, Set
         var end = month.AddMonths(1);
         var recs = await db.Attendance.Where(a => a.Date >= month && a.Date < end).AsNoTracking().ToListAsync();
 
-        var schoolKh = await settings.GetAsync(SettingsService.SchoolNameKh, "");
-        using var wb = new XLWorkbook();
+        // Start from the school's own template so the printed sheet looks exactly the same
+        using var tpl = typeof(AttendanceSheetService).Assembly.GetManifestResourceStream("attendance-template.xlsx")!;
+        using var wb = new XLWorkbook(tpl);
+        var master = wb.Worksheets.First(w => w.Cell(2, 6).DataType == XLDataType.DateTime);
+        var originals = wb.Worksheets.ToList();
         var names = new HashSet<string>();
-        foreach (var g in groups) Write(wb, g, month, schoolKh, recs, names);
+        foreach (var g in groups) Write(master, g, month, recs, names);
+        foreach (var w in originals) w.Delete();
         if (groups.Count == 0) wb.Worksheets.Add("Empty").Cell(1, 1).Value = "No students";
+        wb.Worksheets.First().SetTabActive().Select();
+        wb.CalculateMode = XLCalculateMode.Auto;
+        wb.ForceFullCalculation = true;
+        wb.FullCalculationOnLoad = true;
         using var ms = new MemoryStream();
         wb.SaveAs(ms);
         return ms.ToArray();
@@ -98,68 +106,38 @@ public class AttendanceSheetService(IDbContextFactory<AppDbContext> factory, Set
 
     private static string Mark(AttendanceStatus s) => s switch
     {
-        AttendanceStatus.Present => "C", AttendanceStatus.Absent => "A", AttendanceStatus.Permission => "P", _ => "L"
+        AttendanceStatus.Present => "C", AttendanceStatus.Absent => "A", AttendanceStatus.Permission => "P", _ => "C"
     };
 
-    private static void Write(XLWorkbook wb, Group g, DateTime month, string schoolKh, List<AttendanceRecord> recs, HashSet<string> names)
+    private const int TemplateRows = 23; // template has student rows 5..27
+
+    private static void Write(IXLWorksheet master, Group g, DateTime month, List<AttendanceRecord> recs, HashSet<string> names)
     {
-        var ws = wb.Worksheets.Add(SafeName(g.SheetName, names));
-        var days = DateTime.DaysInMonth(month.Year, month.Month);
-        int rows = Math.Max(g.Students.Count, 20);
+        var ws = master.CopyTo(SafeName(g.SheetName, names));
+        ws.PageSetup.PageOrientation = XLPageOrientation.Landscape;
+        ws.PageSetup.PaperSize = XLPaperSize.A4Paper;
+        ws.PageSetup.Scale = 57;
+        ws.SheetView.View = XLSheetViewOptions.PageBreakPreview;
+        ws.SheetView.ZoomScale = 85;
+        int rows = Math.Max(g.Students.Count, TemplateRows);
+        if (rows > TemplateRows) ws.Row(FirstRow + 1).InsertRowsBelow(rows - TemplateRows); // copies the row formatting
         int last = FirstRow + rows - 1;
         string ColL(int c) => XLHelper.GetColumnLetterFromNumber(c);
 
-        ws.Style.Font.FontName = Font;
-        ws.Style.Font.FontSize = 12;
-        ws.Style.Alignment.Vertical = XLAlignmentVerticalValues.Center;
+        // Month (the day grid and weekday names are formulas in the template)
+        ws.Cell(2, 6).Value = month;
+        ws.Cell(2, 39).Value = new DateTime(month.Year, 1, 1); // AM2: start of the month drop-down list
 
-        // Row 1 title
-        var title = ws.Range(1, 1, 1, TotalCol + 2).Merge();
-        title.Value = (string.IsNullOrWhiteSpace(schoolKh) ? "" : schoolKh + "  ·  ") + $"តារាងសម្រង់អវត្តមានប្រចាំខែ  ·  {g.Title}";
-        title.Style.Font.Bold = true; title.Style.Font.FontSize = 14;
-        title.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
-        ws.Row(1).Height = 31.5;
-
-        // Header rows 2-4
-        ws.Range("A2:A4").Merge().Value = "ល.រ";
-        ws.Range("B2:B4").Merge().Value = "ឈ្មោះ";
-        ws.Range("C2:C4").Merge().Value = "ភេទ";
-        ws.Range("D2:E2").Merge().Value = "ប្រចាំខែ";
-        var m = ws.Range(2, 6, 2, TotalCol + 2).Merge();
-        m.FirstCell().Value = $"ខែ{KhMonths[month.Month - 1]} ឆ្នាំ{month.Year}  /  {month:MMMM yyyy}";
-        m.Style.Font.Bold = true;
-
-        for (int d = 1; d <= 31; d++)
-        {
-            int col = FirstDayCol + d - 1;
-            ws.Column(col).Width = 4.2;
-            if (d > days) { ws.Range(3, col, last, col).Style.Fill.BackgroundColor = XLColor.FromHtml("#BFBFBF"); continue; }
-            var date = new DateTime(month.Year, month.Month, d);
-            ws.Cell(3, col).Value = KhDays[(int)date.DayOfWeek];
-            ws.Cell(4, col).Value = d;
-            if (date.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday)
-                ws.Range(3, col, 4, col).Style.Fill.BackgroundColor = XLColor.FromHtml("#FCE4D6");
-        }
-        ws.Range(3, FirstDayCol, 3, FirstDayCol + 30).Style.Alignment.TextRotation = 90;
-        ws.Range(3, TotalCol, 3, TotalCol + 2).Merge().Value = "សរុប";
-        ws.Cell(4, TotalCol).Value = "វត្តមាន";
-        ws.Cell(4, TotalCol + 1).Value = "អវត្តមាន";
-        ws.Cell(4, TotalCol + 2).Value = "ច្បាប់";
-        ws.Row(3).Height = 79.5; ws.Row(4).Height = 37.5;
-        var head = ws.Range(2, 1, 4, TotalCol + 2);
-        head.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
-        head.Style.Alignment.WrapText = true;
-        ws.Range(2, 1, 2, TotalCol + 2).Style.Fill.BackgroundColor = XLColor.FromHtml("#DDEBF7");
-
-        // Students
+        // Clear the sample marks, then fill students
+        ws.Range(FirstRow, 2, last, FirstDayCol + 30).Clear(XLClearOptions.Contents);
         var byStudent = recs.Where(r => g.ClassId != null ? r.ClassId == g.ClassId && r.CourseId == null : r.CourseId == g.CourseId)
             .GroupBy(r => r.StudentId).ToDictionary(x => x.Key, x => x.ToList());
         for (int i = 0; i < rows; i++)
         {
             int r = FirstRow + i;
-            ws.Cell(r, 1).Value = i + 1;
             if (i < g.Students.Count)
             {
+                ws.Cell(r, 1).Value = i + 1;
                 var s = g.Students[i];
                 ws.Cell(r, 2).Value = string.IsNullOrWhiteSpace(s.NameKh) ? s.FullName : s.NameKh;
                 ws.Cell(r, 3).Value = s.Gender == Gender.Female ? "ស្រី" : "ប្រុស";
@@ -167,39 +145,22 @@ public class AttendanceSheetService(IDbContextFactory<AppDbContext> factory, Set
                 if (byStudent.TryGetValue(s.Id, out var list))
                     foreach (var a in list) ws.Cell(r, FirstDayCol + a.Date.Day - 1).Value = Mark(a.Status);
             }
+            else ws.Cell(r, 1).Value = i < TemplateRows - 1 ? i + 1 : Blank.Value;
             string range = $"{ColL(FirstDayCol)}{r}:{ColL(FirstDayCol + 30)}{r}";
-            ws.Cell(r, TotalCol).FormulaA1 = $"COUNTIF({range},\"C\")+COUNTIF({range},\"L\")";
+            ws.Cell(r, TotalCol).FormulaA1 = $"COUNTIF({range},\"C\")";
             ws.Cell(r, TotalCol + 1).FormulaA1 = $"COUNTIF({range},\"A\")";
             ws.Cell(r, TotalCol + 2).FormulaA1 = $"COUNTIF({range},\"P\")";
         }
-        var body = ws.Range(2, 1, last, TotalCol + 2);
-        body.Style.Border.OutsideBorder = XLBorderStyleValues.Thin;
-        body.Style.Border.InsideBorder = XLBorderStyleValues.Thin;
-        ws.Range(FirstRow, 1, last, 1).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
-        ws.Range(FirstRow, 3, last, TotalCol + 2).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
-        ws.Range(FirstRow, FirstDayCol, last, FirstDayCol + days - 1).CreateDataValidation().List("\"C,A,P,L\"", true);
+        if (rows > TemplateRows)
+        {
+            ws.PageSetup.PrintAreas.Clear();
+            ws.PageSetup.PrintAreas.Add(1, 1, last, TotalCol + 2);
+        }
 
-        // Legend + signature
-        int lg = last + 2;
-        ws.Range(lg, 1, lg, 20).Merge().Value = "C = មករៀន (វត្តមាន)    A = អវត្តមាន    P = ច្បាប់    L = មកយឺត";
-        ws.Range(lg, 24, lg, TotalCol + 2).Merge().Value = "ហត្ថលេខាគ្រូ ......................................";
-
-        // Hidden technical column: target + student codes (do not delete)
+        // Hidden technical column AL: target + student codes (do not delete)
         ws.Cell(1, CodeCol).Value = "BLIS:" + g.Target + ":" + month.ToString("yyyy-MM");
         ws.Cell(4, CodeCol).Value = "ID";
         ws.Column(CodeCol).Hide();
-
-        ws.Column(1).Width = 4.5; ws.Column(2).Width = 30.25; ws.Column(3).Width = 7.1;
-        ws.Column(TotalCol).Width = 9; ws.Column(TotalCol + 1).Width = 9; ws.Column(TotalCol + 2).Width = 7.5;
-        ws.PageSetup.PageOrientation = XLPageOrientation.Landscape;
-        ws.PageSetup.PaperSize = XLPaperSize.A4Paper;
-        ws.PageSetup.FitToPages(1, 0);
-        ws.PageSetup.Margins.Left = ws.PageSetup.Margins.Right = 0.25;
-        ws.PageSetup.Margins.Top = ws.PageSetup.Margins.Bottom = 0.4;
-        ws.PageSetup.PrintAreas.Add(1, 1, lg, TotalCol + 2);
-        ws.PageSetup.SetRowsToRepeatAtTop(2, 4);
-        ws.SheetView.FreezeRows(4);
-        ws.SheetView.FreezeColumns(3);
     }
 
     public record ImportResult(int Saved, int Sheets, List<string> Errors);
