@@ -85,3 +85,13 @@ dotnet publish -c Release -o ../../publish
 ## Tech
 
 ASP.NET Core 8 Blazor Server · EF Core 8 (SQLite / SQL Server) · ASP.NET Identity · MudBlazor 8 · ClosedXML · QRCoder · Google.Apis.Drive.v3 · Telegram Bot API
+
+## ដំឡើងជាកម្មវិធីលើ Desktop / ទូរស័ព្ទ (PWA)
+
+ប្រព័ន្ធអាចដំឡើងជាកម្មវិធី មាន icon BIS លើ Desktop ហើយបើកក្នុងផ្ទាំងផ្ទាល់ខ្លួន។ ទិន្នន័យដូច Web ១០០% (ភ្ជាប់ server តែមួយ)។
+
+- **កុំព្យូទ័រ (Chrome / Edge):** បើកគេហទំព័រ BLIS → ចុចប៊ូតុង «ដំឡើងកម្មវិធី / Install app» នៅជ្រុងខាងក្រោម ឬ icon ⊕ នៅរបារអាសយដ្ឋាន → Install។
+- **Android (Chrome):** ⋮ → «Add to Home screen / Install app»។
+- **iPhone (Safari):** ប៊ូតុង Share → «Add to Home Screen»។
+
+ចំណាំ: ត្រូវប្រើ **https://** (server ពិត) ឬ `http://localhost` ទើបដំឡើងបាន។ ពេលដាច់អ៊ីនធឺណិត កម្មវិធីបង្ហាញទំព័រ «មិនមានអ៊ីនធឺណិត»។

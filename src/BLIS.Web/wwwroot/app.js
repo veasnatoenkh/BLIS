@@ -82,3 +82,33 @@ window.blis.cropper = (function () {
     function take() { const r = result; result = null; return r; }
     return { open, take };
 })();
+
+// ---- Installable app (PWA): desktop icon + own window ----
+if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => { }));
+}
+(function () {
+    let deferred = null;
+    window.addEventListener('beforeinstallprompt', e => {
+        e.preventDefault();
+        deferred = e;
+        if (document.getElementById('bis-install') || localStorage.getItem('blis.installHidden')) return;
+        const b = document.createElement('div');
+        b.id = 'bis-install';
+        b.className = 'no-print';
+        b.style.cssText = 'position:fixed;right:16px;bottom:16px;z-index:3000;display:flex;align-items:center;gap:6px;background:#0B3B5C;color:#fff;border-bottom:3px solid #C9A227;border-radius:10px;padding:8px 10px;box-shadow:0 4px 14px rgba(0,0,0,.3);font-family:inherit;font-size:14px';
+        b.innerHTML = '<img src="/icons/icon-192.png" style="width:28px;height:28px" alt=""/>'
+            + '<button id="bis-install-go" style="background:#C9A227;color:#082A42;border:0;border-radius:6px;padding:6px 12px;font-weight:700;cursor:pointer;font-family:inherit">ដំឡើងកម្មវិធី / Install app</button>'
+            + '<button id="bis-install-x" title="Close" style="background:none;border:0;color:#fff;font-size:18px;cursor:pointer">×</button>';
+        document.body.appendChild(b);
+        document.getElementById('bis-install-go').onclick = async () => {
+            b.remove();
+            if (!deferred) return;
+            deferred.prompt();
+            await deferred.userChoice;
+            deferred = null;
+        };
+        document.getElementById('bis-install-x').onclick = () => { b.remove(); localStorage.setItem('blis.installHidden', '1'); };
+    });
+    window.addEventListener('appinstalled', () => { const b = document.getElementById('bis-install'); if (b) b.remove(); });
+})();
