@@ -6,25 +6,45 @@
 @inject NavigationManager Nav
 
 <PageTitle>Honor certificates</PageTitle>
+<link href="https://fonts.googleapis.com/css2?family=Zilla+Slab:wght@700&family=Great+Vibes&family=Cinzel:wght@500;700&display=swap" rel="stylesheet" />
 <style>
-    @@page { size: A4 landscape; margin: 8mm; }
-    .honor { width: 281mm; max-width: 100%; aspect-ratio: 297/210; margin: 0 auto 16px; position: relative; background: radial-gradient(circle at center, #FFFFFF 0%, #FFF8E7 70%, #F6E7C1 100%); color: #1F2937; text-align: center; display: flex; flex-direction: column; justify-content: center; padding: 34px 60px; border: 3px solid #B8860B; outline: 10px solid #0B3B5C; outline-offset: -18px; page-break-after: always; break-after: page; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-    @@media print { .honor { width: 279mm; height: 192mm; aspect-ratio: auto; margin: 0 auto; max-width: none; } }
+    @@page { size: A4 landscape; margin: 6mm; }
+    .honor { width: 285mm; max-width: 100%; aspect-ratio: 297/210; margin: 0 auto 16px; position: relative; overflow: hidden; background: #fff; color: #1F2937; text-align: center; box-shadow: 0 2px 12px rgba(0,0,0,.12); page-break-after: always; break-after: page; -webkit-print-color-adjust: exact; print-color-adjust: exact; font-family: 'Kantumruy Pro', sans-serif; }
     .honor:last-child { page-break-after: auto; break-after: auto; }
-    .honor .corner { position: absolute; font-size: 42px; color: #B8860B; }
-    .honor .kingdom { font-family: 'Moul', serif; font-size: 1rem; color: #1E3A8A; line-height: 1.8; }
-    .honor h1 { font-family: 'Moul', serif; color: #B8860B; font-size: 2.6rem; margin: 6px 0 0; text-shadow: 1px 1px 0 #fff; }
-    .honor .en-title { letter-spacing: 6px; color: #1E3A8A; font-weight: 700; font-size: 1.15rem; }
-    .honor .medal { font-size: 48px; line-height: 1; margin: 6px 0; }
-    .honor .name { font-family: 'Moul', serif; font-size: 2rem; color: #991B1B; margin: 6px 0 0; }
-    .honor .name-en { font-size: 1.2rem; font-weight: 600; letter-spacing: 1px; }
-    .honor .rank { display: inline-block; background: linear-gradient(135deg, #B8860B, #F59E0B); color: #fff; border-radius: 30px; padding: 6px 26px; font-weight: 700; font-size: 1.2rem; margin: 10px auto; }
-    .honor .sig { display: flex; justify-content: space-between; align-items: flex-end; margin-top: 18px; padding: 0 30px; font-size: .9rem; }
-    .honor .photo { position: absolute; left: 62px; top: 50%; transform: translateY(-50%); width: 34mm; height: 51mm; padding: 4px; background: linear-gradient(135deg, #B8860B, #F5D06F, #B8860B); border-radius: 6px; box-shadow: 0 3px 10px rgba(0,0,0,.25); }
-    .honor .photo img, .honor .photo .ph { width: 100%; height: 100%; object-fit: cover; border-radius: 3px; background: #fff; display: block; }
-    .honor .photo .ph { display: flex; align-items: center; justify-content: center; color: #999; font-size: .85rem; border: 1px dashed #bbb; }
-    .honor .photo .badge { position: absolute; bottom: -14px; left: 50%; transform: translateX(-50%); width: 34px; height: 34px; border-radius: 50%; background: #991B1B; color: #fff; font-weight: 700; display: flex; align-items: center; justify-content: center; border: 2px solid #F5D06F; font-size: 1rem; }
-    .honor .sig .line { border-top: 1px solid #555; padding-top: 4px; min-width: 200px; }
+    @@media print { .honor { width: 285mm; height: 197mm; aspect-ratio: auto; margin: 0 auto; max-width: none; box-shadow: none; } }
+    .honor .frame { position: absolute; inset: 7mm; border: 1.5px solid #0B3B5C; }
+    .honor .c { position: absolute; width: 40mm; height: 40mm; }
+    .honor .c i { position: absolute; inset: 0; display: block; }
+    .honor .c i:first-child { background: #0B3B5C; }
+    .honor .c i:last-child { background: #C9A227; }
+    .honor .tl { top: 0; left: 0; } .honor .tl i:first-child { clip-path: polygon(0 0, 100% 0, 0 100%); } .honor .tl i:last-child { clip-path: polygon(62% 0, 74% 0, 0 74%, 0 62%); }
+    .honor .tr { top: 0; right: 0; } .honor .tr i:first-child { clip-path: polygon(0 0, 100% 0, 100% 100%); } .honor .tr i:last-child { clip-path: polygon(26% 0, 38% 0, 100% 62%, 100% 74%); }
+    .honor .bl { bottom: 0; left: 0; } .honor .bl i:first-child { clip-path: polygon(0 0, 100% 100%, 0 100%); } .honor .bl i:last-child { clip-path: polygon(0 26%, 0 38%, 62% 100%, 74% 100%); }
+    .honor .br { bottom: 0; right: 0; } .honor .br i:first-child { clip-path: polygon(100% 0, 100% 100%, 0 100%); } .honor .br i:last-child { clip-path: polygon(100% 26%, 100% 38%, 38% 100%, 26% 100%); }
+    .honor .inner { position: absolute; inset: 12mm 18mm 10mm; display: flex; flex-direction: column; align-items: center; }
+    .honor .school { display: flex; align-items: center; gap: 8px; font-size: 3.4mm; color: #0B3B5C; }
+    .honor .school img { width: 13mm; height: 13mm; }
+    .honor .school .kh { font-family: 'Moul', serif; font-size: 3.6mm; }
+    .honor .school .en { font-weight: 700; letter-spacing: 1px; font-size: 3mm; }
+    .honor .title { font-family: 'Zilla Slab', serif; font-weight: 700; font-size: 19mm; line-height: 1; color: #0B2340; letter-spacing: 1.5mm; margin-top: 3mm; }
+    .honor .sub { display: flex; align-items: center; gap: 5mm; margin-top: 2mm; font-family: 'Cinzel', serif; font-size: 5mm; letter-spacing: 1mm; color: #0B2340; }
+    .honor .sub .ln { width: 26mm; height: 1.2px; background: #0B2340; }
+    .honor .sub .kh { font-family: 'Moul', serif; font-size: 4.6mm; color: #B8860B; letter-spacing: 0; }
+    .honor .present { margin-top: 4mm; font-size: 3.8mm; }
+    .honor .name { font-family: 'Great Vibes', cursive; font-size: 17mm; line-height: 1.05; color: #1E4E8C; padding: 0 12mm; border-bottom: 1.5px solid #1E4E8C; min-width: 150mm; margin-top: 1mm; }
+    .honor .name-kh { font-family: 'Moul', serif; font-size: 6mm; color: #0B2340; margin-top: 2mm; }
+    .honor .desc { max-width: 175mm; font-size: 3.7mm; line-height: 1.65; margin-top: 2mm; }
+    .honor .bottom { position: absolute; left: 0; right: 0; bottom: 0; display: flex; justify-content: space-between; align-items: flex-end; padding: 0 44mm; }
+    .honor .sig { width: 62mm; text-align: center; font-size: 3.2mm; }
+    .honor .sig .ln { border-top: 1.5px solid #0B2340; margin-bottom: 1.5mm; }
+    .honor .sig b { display: block; font-family: 'Cinzel', serif; letter-spacing: .5px; font-size: 3.3mm; }
+    .honor .seal { width: 40mm; height: 40mm; position: relative; }
+    .honor .photo { position: absolute; left: 22mm; top: 66mm; width: 30mm; height: 45mm; padding: 1.2mm; background: #C9A227; border-radius: 2mm; box-shadow: 0 2px 8px rgba(0,0,0,.25); }
+    .honor .photo img, .honor .photo .ph { width: 100%; height: 100%; object-fit: cover; display: block; border-radius: 1mm; background: #fff; }
+    .honor .photo .ph { display: flex; align-items: center; justify-content: center; color: #999; border: 1px dashed #bbb; }
+    .honor .qr { position: absolute; right: 22mm; top: 72mm; text-align: center; font-size: 2.6mm; color: #555; }
+    .honor .qr img { width: 22mm; height: 22mm; display: block; }
+    .honor .no { font-size: 2.3mm; color: #888; margin-top: 1mm; }
 </style>
 
 @if (_result == null)
@@ -35,37 +55,44 @@ else
 {
     @foreach (var r in _rows)
     {
+        var kh = string.IsNullOrWhiteSpace(r.Student.NameKh) ? r.Student.FullName : r.Student.NameKh;
         <div class="honor">
-            <span class="corner" style="top:24px;left:30px">❦</span><span class="corner" style="top:24px;right:30px">❦</span>
-            <span class="corner" style="bottom:20px;left:30px">❦</span><span class="corner" style="bottom:20px;right:30px">❦</span>
+            <div class="frame"></div>
+            <div class="c tl"><i></i><i></i></div><div class="c tr"><i></i><i></i></div>
+            <div class="c bl"><i></i><i></i></div><div class="c br"><i></i><i></i></div>
+
             <div class="photo">
                 @if (!string.IsNullOrEmpty(r.Student.PhotoPath)) { <img src="@r.Student.PhotoPath" alt="photo" /> }
                 else { <div class="ph">4x6</div> }
-                <div class="badge">@r.Rank</div>
             </div>
-            <img src="@_logo" alt="logo" style="width:84px;height:84px;margin:0 auto 2px" />
-            <div class="kingdom">@_schoolKh</div>
-            <div style="font-weight:700;letter-spacing:2px">@_school.ToUpperInvariant()</div>
-            <h1>បណ្ណសរសើរ</h1>
-            <div class="en-title">CERTIFICATE OF HONOR</div>
-            <div class="medal">@(r.Rank == 1 ? "🥇" : r.Rank == 2 ? "🥈" : r.Rank == 3 ? "🥉" : "🏅")</div>
-            <div>សូមប្រគល់ជូន / Proudly presented to</div>
-            <div class="name">@(string.IsNullOrWhiteSpace(r.Student.NameKh) ? r.Student.FullName : r.Student.NameKh)</div>
-            <div class="name-en">@r.Student.FullName.ToUpperInvariant()</div>
-            <div style="margin-top:6px">សិស្សថ្នាក់ <b>@_result.ClassName</b> ដែលទទួលបានចំណាត់ថ្នាក់ / Class <b>@_result.ClassName</b>, achieved</div>
-            <div class="rank">ចំណាត់ថ្នាក់@(RankingService.RankKh(r.Rank)) · @RankingService.RankEn(r.Rank) Place</div>
-            <div>@_result.PeriodKh · @_result.PeriodEn</div>
-            <div style="font-size:.95rem;margin-top:4px">មធ្យមភាគ / Average: <b>@r.Average.ToString("0.00")%</b> · និទ្ទេស / Grade: <b>@BLIS.Web.Components.Pages.ExamDetail.Letter(r.Average, 100)</b></div>
-            <div style="font-size:.9rem;font-style:italic;margin-top:4px">សូមលើកទឹកចិត្តឲ្យខិតខំរៀនសូត្របន្តទៀត · Keep up the excellent work!</div>
-            <div class="sig">
-                <div class="line">គ្រូបន្ទុកថ្នាក់ / Homeroom teacher</div>
-                <div style="text-align:center">
-                    <img src="@Qr.ToDataUrl($"{Nav.BaseUri}verify/{r.Student.StudentCode}", 3)" style="width:64px;height:64px" alt="QR" />
-                    <div style="font-size:.75rem">@L.Date(DateTime.Today)</div>
+            <div class="qr">
+                <img src="@Qr.ToDataUrl($"{Nav.BaseUri}verify/{r.Student.StudentCode}", 3)" alt="QR" />
+                @L.Date(DateTime.Today)
+                <div class="no">Nº HC-@_stamp-@r.Student.StudentCode-@r.Rank</div>
+            </div>
+
+            <div class="inner">
+                <div class="school">
+                    <img src="@_logo" alt="logo" />
+                    <div style="text-align:left"><div class="kh">@_schoolKh</div><div class="en">@_school.ToUpperInvariant()</div></div>
                 </div>
-                <div class="line">នាយកសាលា / Director</div>
+                <div class="title">CERTIFICATE</div>
+                <div class="sub"><span class="ln"></span>OF HONOR <span class="kh">បណ្ណសរសើរ</span><span class="ln"></span></div>
+                <div class="present">សូមប្រគល់ជូន / We proudly present to:</div>
+                <div class="name">@ToTitle(r.Student.FullName)</div>
+                <div class="name-kh">@kh</div>
+                <div class="desc">
+                    សិស្សថ្នាក់ <b>@_result.ClassName</b> ដែលទទួលបាន <b>ចំណាត់ថ្នាក់@(RankingService.RankKh(r.Rank))</b> @_result.PeriodKh
+                    ដោយមានមធ្យមភាគ <b>@r.Average.ToString("0.00")%</b> និទ្ទេស <b>@BLIS.Web.Components.Pages.ExamDetail.Letter(r.Average, 100)</b>។<br />
+                    For achieving <b>@RankingService.RankEn(r.Rank) Place</b> in Class <b>@_result.ClassName</b>, @_result.PeriodEn, with an average of <b>@r.Average.ToString("0.00")%</b>. Keep up the excellent work!
+                </div>
             </div>
-            <div style="position:absolute;bottom:26px;right:40px;font-size:.72rem;color:#777">Nº HC-@_stamp-@r.Student.StudentCode-@r.Rank</div>
+
+            <div class="bottom" style="bottom:13mm">
+                <div class="sig"><div class="ln"></div><b>HOMEROOM TEACHER</b>គ្រូបន្ទុកថ្នាក់</div>
+                <div class="seal">@((MarkupString)Seal(r.Rank))</div>
+                <div class="sig"><div class="ln"></div><b>DIRECTOR</b>នាយកសាលា</div>
+            </div>
         </div>
     }
 }
@@ -80,6 +107,29 @@ else
     private RankResult? _result;
     private List<RankRow> _rows = new();
     private string _school = "", _schoolKh = "", _stamp = "", _logo = SettingsService.DefaultLogo;
+
+    private static string ToTitle(string s) => System.Globalization.CultureInfo.InvariantCulture.TextInfo.ToTitleCase((s ?? "").ToLowerInvariant());
+
+    /// <summary>Navy rosette seal with circular text and the rank number.</summary>
+    private static string Seal(int rank)
+    {
+        var pts = new System.Text.StringBuilder();
+        for (int i = 0; i < 48; i++)
+        {
+            double a = Math.PI * 2 * i / 48, rr = i % 2 == 0 ? 100 : 92;
+            pts.Append($"{100 + rr * Math.Cos(a):0.0},{100 + rr * Math.Sin(a):0.0} ");
+        }
+        var label = rank switch { 1 => "FIRST PLACE", 2 => "SECOND PLACE", 3 => "THIRD PLACE", 4 => "FOURTH PLACE", _ => "FIFTH PLACE" };
+        return $@"<svg viewBox=""0 0 200 200"" width=""100%"" height=""100%"" xmlns=""http://www.w3.org/2000/svg"">
+<polygon points=""{pts}"" fill=""#0B3B5C""/>
+<circle cx=""100"" cy=""100"" r=""80"" fill=""none"" stroke=""#C9A227"" stroke-width=""2""/>
+<circle cx=""100"" cy=""100"" r=""50"" fill=""none"" stroke=""#C9A227"" stroke-width=""1.5""/>
+<defs><path id=""sealc"" d=""M100,100 m-64,0 a64,64 0 1,1 128,0 a64,64 0 1,1 -128,0""/></defs>
+<text fill=""#fff"" font-family=""Cinzel,serif"" font-size=""17"" font-weight=""700"" letter-spacing=""3""><textPath href=""#sealc"" startOffset=""0"">★ BIS HONOR ★ {label}</textPath></text>
+<text x=""100"" y=""96"" text-anchor=""middle"" fill=""#C9A227"" font-family=""Zilla Slab,serif"" font-weight=""700"" font-size=""52"">{rank}</text>
+<text x=""100"" y=""122"" text-anchor=""middle"" fill=""#fff"" font-family=""Cinzel,serif"" font-size=""13"" letter-spacing=""2"">RANK</text>
+</svg>";
+    }
 
     protected override async Task OnInitializedAsync()
     {
