@@ -5,6 +5,16 @@ public static class Translations
 {
     public static readonly Dictionary<string, string> Km = new()
     {
+        ["Last month"] = "ខែមុន",
+        ["Monthly / yearly report"] = "របាយការណ៍ប្រចាំខែ / ឆ្នាំ",
+        ["Other expenses"] = "ចំណាយផ្សេងៗ",
+        ["This month"] = "ខែនេះ",
+        ["This year"] = "ឆ្នាំនេះ",
+        ["Total expenses"] = "ចំណាយសរុប",
+        ["Total income"] = "ចំណូលសរុប",
+        ["Transactions"] = "ប្រតិបត្តិការ",
+        ["Tuition"] = "ថ្លៃសិក្សា",
+        ["Year"] = "ឆ្នាំ",
         ["/month"] = "/ខែ",
         ["4x6 photo"] = "រូបថត 4x6",
         ["ATT_EXCEL_HELP"] = "១. ជ្រើសថ្នាក់ ឬវគ្គសិក្សា និងខែ រួចចុច «ទាញយកតារាង» ដើម្បីបាន Excel ដែលមានឈ្មោះសិស្សរួចជាស្រេច។ ២. ព្រីនចេញ ហើយគ្រូដើរកត់វត្តមានក្នុងថ្នាក់ (C = មក, A = អវត្តមាន, P = ច្បាប់, L = យឺត)។ ៣. វាយលទ្ធផលចូល Excel ដដែល រួចចុច «បញ្ចូលតារាងដែលបានកត់» ប្រព័ន្ធនឹងរក្សាទុកវត្តមានទាំងខែ។ កុំលុបជួរឈរ AL ដែលលាក់ (លេខកូដសិស្ស)។",

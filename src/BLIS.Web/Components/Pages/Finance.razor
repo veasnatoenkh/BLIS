@@ -5,6 +5,7 @@
 @inject IDialogService Dialogs
 @inject ExcelService Excel
 @inject BrowserService Browser
+@inject FinanceService Fin
 
 <PageHeader Title="@L["Income & expenses"]" Subtitle="@($"{L.Date(_from)} → {L.Date(_to)}")">
     <MudButton Variant="Variant.Filled" Color="Color.Success" StartIcon="@Icons.Material.Filled.Add" OnClick="@(() => Edit(null, TransactionType.Income))">@L["Income"]</MudButton>
@@ -13,7 +14,54 @@
     <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Print" OnClick="@(() => Browser.PrintAsync())">@L["Print / PDF"]</MudButton>
 </PageHeader>
 
+<MudTabs Rounded="true" Class="mb-3 no-print" ActivePanelIndexChanged="TabChanged">
+    <MudTabPanel Text="@L["Transactions"]" Icon="@Icons.Material.Filled.ReceiptLong" />
+    <MudTabPanel Text="@L["Monthly / yearly report"]" Icon="@Icons.Material.Filled.BarChart" />
+</MudTabs>
+
+@if (_tab == 1)
+{
+    <MudPaper Class="pa-3 mb-3 card d-flex flex-wrap gap-2 align-center" Elevation="1">
+        <MudSelect T="int" Value="_year" ValueChanged="YearChanged" Label="@L["Year"]" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width:140px">
+            @for (int y = DateTime.Today.Year; y >= DateTime.Today.Year - 5; y--) { var yy = y; <MudSelectItem T="int" Value="@yy">@yy</MudSelectItem> }
+        </MudSelect>
+        <MudSpacer />
+        <MudButton Variant="Variant.Filled" Color="Color.Success" StartIcon="@Icons.Material.Filled.Download" OnClick="ExportYear">Excel @_year</MudButton>
+    </MudPaper>
+    <MudGrid Spacing="3" Class="mb-2">
+        <MudItem xs="12" sm="4"><StatCard Label="@($"{L["Total income"]} {_year}")" Value="@L.Money(_months.Sum(m => m.Income))" Css="grad-green" Icon="@Icons.Material.Filled.TrendingUp" /></MudItem>
+        <MudItem xs="12" sm="4"><StatCard Label="@($"{L["Total expenses"]} {_year}")" Value="@L.Money(_months.Sum(m => m.Expense))" Css="grad-pink" Icon="@Icons.Material.Filled.TrendingDown" /></MudItem>
+        <MudItem xs="12" sm="4"><StatCard Label="@($"{L["Net balance"]} {_year}")" Value="@L.Money(_months.Sum(m => m.Net))" Css="@(_months.Sum(m => m.Net) >= 0 ? "grad-teal" : "grad-orange")" Icon="@Icons.Material.Filled.AccountBalance" /></MudItem>
+    </MudGrid>
+    <MudPaper Class="pa-4 card mb-3" Elevation="1">
+        <MudChart ChartType="ChartType.Bar" ChartSeries="@_series" XAxisLabels="@_xLabels" Width="100%" Height="300px" ChartOptions="_chartOpts" />
+    </MudPaper>
+    <MudSimpleTable Dense="true" Hover="true" Bordered="true" Elevation="1" Class="card">
+        <thead><tr><th>@L["Month"]</th><th>@L["Tuition"]</th><th>@L["Other income"]</th><th>@L["Total income"]</th><th>@L["Salaries"]</th><th>@L["Other expenses"]</th><th>@L["Total expenses"]</th><th>@L["Net balance"]</th></tr></thead>
+        <tbody>
+            @foreach (var m in _months)
+            {
+                <tr style="cursor:pointer" @onclick="@(() => OpenMonth(m.Month))">
+                    <td>@MonthName(m.Month)</td><td>@L.Money(m.Tuition)</td><td>@L.Money(m.OtherIncome)</td><td class="mud-success-text"><b>@L.Money(m.Income)</b></td>
+                    <td>@L.Money(m.Salaries)</td><td>@L.Money(m.OtherExpense)</td><td class="mud-error-text"><b>@L.Money(m.Expense)</b></td>
+                    <td><b class="@(m.Net < 0 ? "mud-error-text" : "")">@L.Money(m.Net)</b></td>
+                </tr>
+            }
+            <tr style="background:#FFF2CC;font-weight:700">
+                <td>@L["Total"]</td><td>@L.Money(_months.Sum(m => m.Tuition))</td><td>@L.Money(_months.Sum(m => m.OtherIncome))</td><td>@L.Money(_months.Sum(m => m.Income))</td>
+                <td>@L.Money(_months.Sum(m => m.Salaries))</td><td>@L.Money(_months.Sum(m => m.OtherExpense))</td><td>@L.Money(_months.Sum(m => m.Expense))</td><td>@L.Money(_months.Sum(m => m.Net))</td>
+            </tr>
+        </tbody>
+    </MudSimpleTable>
+}
+else
+{
 <MudPaper Class="pa-3 mb-3 card d-flex flex-wrap gap-2 align-center no-print" Elevation="1">
+    <MudButtonGroup Variant="Variant.Outlined" Size="Size.Small">
+        <MudButton OnClick="@(() => Period(0))">@L["This month"]</MudButton>
+        <MudButton OnClick="@(() => Period(1))">@L["Last month"]</MudButton>
+        <MudButton OnClick="@(() => Period(2))">@L["This year"]</MudButton>
+    </MudButtonGroup>
     <MudDatePicker Date="_from" DateChanged="@(async d => { _from = d ?? DateTime.Today; await Load(); })" Label="@L["From"]" DateFormat="dd/MM/yyyy" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width:170px" />
     <MudDatePicker Date="_to" DateChanged="@(async d => { _to = d ?? DateTime.Today; await Load(); })" Label="@L["To"]" DateFormat="dd/MM/yyyy" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width:170px" />
 </MudPaper>
@@ -51,10 +99,12 @@
     </MudItem>
 </MudGrid>
 
+}
+
 <MudDialog @bind-Visible="_show" Options="new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true }">
     <TitleContent><MudText Typo="Typo.h6">@L.E(_edit.Type)</MudText></TitleContent>
     <DialogContent>
-        <MudAutocomplete T="string" @bind-Value="_edit.Category" SearchFunc="Categories" Label="@L["Category"]" Variant="Variant.Outlined" Margin="Margin.Dense" CoerceValue="true" Class="mb-2" />
+        <MudAutocomplete T="string" @bind-Value="_edit.Category" SearchFunc="Categories" Label="@($"{L["Category"]} *")" Variant="Variant.Outlined" Margin="Margin.Dense" CoerceValue="true" Class="mb-2" />
         <MudNumericField @bind-Value="_edit.Amount" Label="@($"{L["Amount"]} ($)")" Variant="Variant.Outlined" Margin="Margin.Dense" Min="0" Class="mb-2" />
         <MudDatePicker Date="_edit.Date" DateChanged="@(d => _edit.Date = d ?? DateTime.Today)" Label="@L["Date"]" DateFormat="dd/MM/yyyy" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-2" />
         <MudTextField @bind-Value="_edit.Description" Label="@L["Description"]" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-2" />
@@ -67,14 +117,56 @@
 </MudDialog>
 
 @code {
-    private static readonly string[] DefaultCategories = { "Electricity", "Water", "Internet", "Rent", "Supplies", "Maintenance", "Marketing", "Transport", "Donation", "Book sales", "Uniform sales", "Other" };
+    private static readonly string[] ExpenseCategories = { "អគ្គិសនី / Electricity", "ទឹក / Water", "អ៊ីនធឺណិត / Internet", "ជួលទីតាំង / Rent", "សម្ភារៈសិក្សា / Supplies", "ជួសជុល / Maintenance", "ផ្សព្វផ្សាយ / Marketing", "ដឹកជញ្ជូន / Transport", "ឧបករណ៍ / Equipment", "ពន្ធ / Tax", "ផ្សេងៗ / Other" };
+    private static readonly string[] IncomeCategories = { "ថ្លៃចុះឈ្មោះ / Registration fee", "លក់សៀវភៅ / Book sales", "លក់ឯកសណ្ឋាន / Uniform sales", "ថ្លៃប្រឡង / Exam fee", "ជំនួយ / Donation", "ផ្សេងៗ / Other" };
+    private int _tab, _year = DateTime.Today.Year;
+    private List<FinanceMonth> _months = new();
+    private List<ChartSeries> _series = new();
+    private string[] _xLabels = Array.Empty<string>();
+    private readonly ChartOptions _chartOpts = new() { YAxisTicks = 100, ChartPalette = new[] { "#16A34A", "#DC2626", "#0B3B5C" } };
+
+    private string MonthName(int m) => L.IsKhmer ? FinanceService.KhMonths[m - 1] : new DateTime(2000, m, 1).ToString("MMMM");
+
+    private async Task TabChanged(int i) { _tab = i; if (i == 1) await LoadYear(); }
+    private async Task YearChanged(int y) { _year = y; await LoadYear(); }
+
+    private async Task LoadYear()
+    {
+        _months = await Fin.YearAsync(_year);
+        _xLabels = _months.Select(m => MonthName(m.Month)).ToArray();
+        _series = new()
+        {
+            new ChartSeries { Name = L["Total income"], Data = _months.Select(m => (double)m.Income).ToArray() },
+            new ChartSeries { Name = L["Total expenses"], Data = _months.Select(m => (double)m.Expense).ToArray() },
+        };
+    }
+
+    private async Task OpenMonth(int m)
+    {
+        _from = new DateTime(_year, m, 1); _to = _from.AddMonths(1).AddDays(-1);
+        _tab = 0; await Load();
+    }
+
+    private async Task Period(int p)
+    {
+        var t = DateTime.Today;
+        (_from, _to) = p switch
+        {
+            0 => (new DateTime(t.Year, t.Month, 1), t),
+            1 => (new DateTime(t.Year, t.Month, 1).AddMonths(-1), new DateTime(t.Year, t.Month, 1).AddDays(-1)),
+            _ => (new DateTime(t.Year, 1, 1), t)
+        };
+        await Load();
+    }
+
+    private async Task ExportYear() => await Browser.DownloadAsync($"BIS_finance_{_year}.xlsx", await Fin.ExcelAsync(new DateTime(_year, 1, 1), new DateTime(_year, 12, 31)), ExcelService.Mime);
     private DateTime _from = new(DateTime.Today.Year, DateTime.Today.Month, 1), _to = DateTime.Today;
     private List<FinanceTransaction> _list = new();
     private decimal _feeIncome, _otherIncome, _salaries, _otherExpense;
     private decimal Net => _feeIncome + _otherIncome - _salaries - _otherExpense;
     private double[] _catData = Array.Empty<double>();
     private string[] _catLabels = Array.Empty<string>();
-    private List<string> _categories = new();
+    private List<(TransactionType Type, string Category)> _allCats = new();
     private FinanceTransaction _edit = new();
     private bool _show;
 
@@ -93,11 +185,14 @@
         if (_salaries > 0) cats.Add((L["Salaries"], _salaries));
         _catLabels = cats.Select(c => c.Key).ToArray();
         _catData = cats.Select(c => (double)c.Sum).ToArray();
-        _categories = DefaultCategories.Union(await db.Transactions.Select(t => t.Category).Distinct().ToListAsync()).ToList();
+        var used = await db.Transactions.Select(t => new { t.Type, t.Category }).Distinct().ToListAsync();
+        _allCats = used.Select(c => (c.Type, c.Category)).ToList();
     }
 
     private Task<IEnumerable<string>> Categories(string text, CancellationToken ct)
-        => Task.FromResult(_categories.Where(c => string.IsNullOrWhiteSpace(text) || c.Contains(text, StringComparison.OrdinalIgnoreCase)));
+        => Task.FromResult((_edit.Type == TransactionType.Income ? IncomeCategories : ExpenseCategories)
+            .Union(_allCats.Where(c => c.Type == _edit.Type).Select(c => c.Category))
+            .Where(c => string.IsNullOrWhiteSpace(text) || c.Contains(text, StringComparison.OrdinalIgnoreCase)));
 
     private void Edit(FinanceTransaction? t, TransactionType type)
     {
@@ -110,7 +205,7 @@
         if (string.IsNullOrWhiteSpace(_edit.Category) || _edit.Amount <= 0) { Snackbar.Add(L["Please fill in the required fields"], Severity.Warning); return; }
         await using var db = await DbFactory.CreateDbContextAsync();
         if (_edit.Id == 0) db.Transactions.Add(_edit); else db.Transactions.Update(_edit);
-        await db.SaveChangesAsync(); _show = false; Snackbar.Add(L["Saved"], Severity.Success); await Load();
+        await db.SaveChangesAsync(); _show = false; Snackbar.Add(L["Saved"], Severity.Success); await Load(); if (_tab == 1) await LoadYear();
     }
 
     private async Task Delete(FinanceTransaction t)
@@ -121,5 +216,5 @@
         await db.SaveChangesAsync(); await Load();
     }
 
-    private async Task Export() => await Browser.DownloadAsync($"BLIS_finance_{DateTime.Now:yyyyMMdd}.xlsx", await Excel.ExportAsync("finance"), ExcelService.Mime);
+    private async Task Export() => await Browser.DownloadAsync($"BIS_finance_{_from:yyyyMMdd}-{_to:yyyyMMdd}.xlsx", await Fin.ExcelAsync(_from, _to), ExcelService.Mime);
 }
