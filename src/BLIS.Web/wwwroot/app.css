@@ -74,6 +74,7 @@ html, body { font-family: 'Kantumruy Pro', 'Segoe UI', Roboto, sans-serif; }
     body, .mud-layout, .mud-main-content { background: #fff !important; }
     .id-card, .certificate, .grad-blue { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
     .receipt { border: 0; }
+    .print-page { padding: 0 !important; min-height: 0 !important; }
     @page { margin: 10mm; }
 }
 @media print and (orientation: landscape) { .certificate { height: 180mm; } }
