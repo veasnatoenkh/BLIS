@@ -396,3 +396,40 @@ public class NotificationLog
     [MaxLength(100)] public string RefKey { get; set; } = "";
     public DateTime SentAt { get; set; } = DateTime.Now;
 }
+
+/// <summary>A place where teachers are allowed to check in (circle around a GPS point).</summary>
+public class CheckInZone
+{
+    public int Id { get; set; }
+    [Required, MaxLength(100)] public string Name { get; set; } = "";
+    public double Latitude { get; set; }
+    public double Longitude { get; set; }
+    public int RadiusMeters { get; set; } = 100;
+    public bool IsActive { get; set; } = true;
+}
+
+/// <summary>One teaching session: check-in and check-out with the GPS position of each.</summary>
+public class TeacherCheckIn
+{
+    public int Id { get; set; }
+    public int TeacherId { get; set; }
+    public Teacher? Teacher { get; set; }
+    public int? ZoneId { get; set; }
+    public CheckInZone? Zone { get; set; }
+    public DateTime CheckInAt { get; set; }
+    public double InLatitude { get; set; }
+    public double InLongitude { get; set; }
+    public double InAccuracy { get; set; }
+    public double InDistance { get; set; }
+    public DateTime? CheckOutAt { get; set; }
+    public double? OutLatitude { get; set; }
+    public double? OutLongitude { get; set; }
+    public double? OutAccuracy { get; set; }
+    public double? OutDistance { get; set; }
+    /// <summary>True when admin entered the check-out time by hand (teacher forgot).</summary>
+    public bool ManualCheckOut { get; set; }
+    public decimal Hours { get; set; }
+    /// <summary>The TeachingLog row created for salary (plain id, no foreign key so the log can be deleted freely).</summary>
+    public int? TeachingLogId { get; set; }
+    [MaxLength(300)] public string Note { get; set; } = "";
+}

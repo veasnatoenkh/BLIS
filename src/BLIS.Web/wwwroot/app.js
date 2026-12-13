@@ -112,3 +112,14 @@ if ('serviceWorker' in navigator) {
     });
     window.addEventListener('appinstalled', () => { const b = document.getElementById('bis-install'); if (b) b.remove(); });
 })();
+
+/* ---------- GPS position for teacher check-in ---------- */
+window.blis.getLocation = function () {
+    return new Promise((resolve) => {
+        if (!navigator.geolocation) { resolve({ error: 'unsupported' }); return; }
+        navigator.geolocation.getCurrentPosition(
+            (p) => resolve({ latitude: p.coords.latitude, longitude: p.coords.longitude, accuracy: p.coords.accuracy || 0 }),
+            (e) => resolve({ error: e.code === 1 ? 'denied' : e.code === 3 ? 'timeout' : 'unavailable' }),
+            { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 });
+    });
+};

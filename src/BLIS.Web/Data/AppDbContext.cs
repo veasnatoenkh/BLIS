@@ -32,6 +32,8 @@ public class AppDbContext : IdentityDbContext<AppUser>
     public DbSet<Fee> Fees => Set<Fee>();
     public DbSet<Payment> Payments => Set<Payment>();
     public DbSet<TeachingLog> TeachingLogs => Set<TeachingLog>();
+    public DbSet<CheckInZone> CheckInZones => Set<CheckInZone>();
+    public DbSet<TeacherCheckIn> TeacherCheckIns => Set<TeacherCheckIn>();
     public DbSet<SalaryPayment> SalaryPayments => Set<SalaryPayment>();
     public DbSet<FinanceTransaction> Transactions => Set<FinanceTransaction>();
     public DbSet<LeaveRequest> LeaveRequests => Set<LeaveRequest>();
@@ -58,6 +60,7 @@ public class AppDbContext : IdentityDbContext<AppUser>
         b.Entity<AttendanceRecord>().HasIndex(a => new { a.StudentId, a.Date, a.ClassId, a.CourseId });
         b.Entity<Grade>().HasIndex(g => new { g.ExamId, g.StudentId }).IsUnique();
         b.Entity<Payment>().HasIndex(p => p.ReceiptNo);
+        b.Entity<TeacherCheckIn>().HasIndex(c => new { c.TeacherId, c.CheckInAt });
 
         // Avoid multiple cascade paths (SQL Server): restrict deletes on optional relations
         foreach (var fk in b.Model.GetEntityTypes().SelectMany(e => e.GetForeignKeys())
