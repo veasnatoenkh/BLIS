@@ -1,0 +1,18 @@
+@page "/print/invoice/{Id:int}"
+@attribute [Authorize(Roles = Roles.Admin)]
+@layout PrintLayout
+@inject IDbContextFactory<AppDbContext> DbFactory
+
+<PageTitle>Invoice @Id</PageTitle>
+@if (_f?.Student != null) { <FeeSlip F="_f" S="_f.Student" TotalPaid="_paid" /> }
+@code {
+    [Parameter] public int Id { get; set; }
+    private Fee? _f;
+    private decimal _paid;
+    protected override async Task OnParametersSetAsync()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        _f = await db.Fees.Include(f => f.Student).ThenInclude(s => s!.Class).Include(f => f.Course).AsNoTracking().FirstOrDefaultAsync(f => f.Id == Id);
+        if (_f != null) _paid = (await db.Payments.Where(x => x.FeeId == Id).Select(x => x.Amount).ToListAsync()).Sum();
+    }
+}

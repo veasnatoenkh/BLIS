@@ -1,0 +1,93 @@
+@inject SettingsService Settings
+
+@* Same one-page layout as the enrollment invoice, for fee invoices and payment receipts *@
+<div class="receipt slip" style="max-width:800px">
+    <SchoolHeader>
+        <div style="text-align:right">
+            @if (P != null)
+            {
+                <div class="moul" style="font-size:1rem">វិក្កយបត្រ / បង្កាន់ដៃបង់ប្រាក់</div>
+                <div style="font-weight:700">INVOICE / RECEIPT</div>
+                <div>Nº <b>@P.ReceiptNo</b></div>
+                <div style="font-size:.85rem">@P.PaidAt.ToString("dd/MM/yyyy HH:mm")</div>
+            }
+            else
+            {
+                <div class="moul" style="font-size:1rem">វិក្កយបត្របង់ថ្លៃសិក្សា</div>
+                <div style="font-weight:700">TUITION INVOICE</div>
+                <div>Nº <b>INV@(F.Id.ToString("00000"))</b></div>
+                <div style="font-size:.85rem">@DateTime.Now.ToString("dd/MM/yyyy HH:mm")</div>
+            }
+        </div>
+    </SchoolHeader>
+
+    <div style="display:flex;gap:16px">
+        <div style="flex:1">
+            <table>
+                <tr><th>អត្តលេខ / Student ID</th><td><b>@S.StudentCode</b></td></tr>
+                <tr><th>ឈ្មោះខ្មែរ / Khmer name</th><td><b>@S.NameKh</b></td></tr>
+                <tr><th>ឈ្មោះឡាតាំង / Latin name</th><td>@S.LastName.ToUpperInvariant() @S.FirstName.ToUpperInvariant()</td></tr>
+                <tr><th>ភេទ / Gender</th><td>@(S.Gender == Gender.Female ? "ស្រី / Female" : "ប្រុស / Male")</td></tr>
+                <tr><th>ថ្ងៃខែឆ្នាំកំណើត / Date of birth</th><td>@S.DateOfBirth?.ToString("dd/MM/yyyy")</td></tr>
+                <tr><th>ទីកន្លែងកំណើត / Place of birth</th><td>@S.PlaceOfBirth</td></tr>
+                <tr><th>អាសយដ្ឋានបច្ចុប្បន្ន / Address</th><td>@S.Address</td></tr>
+                <tr><th>ទូរស័ព្ទ / Phone</th><td>@S.Phone</td></tr>
+                <tr><th>ឪពុក / Father</th><td>@S.FatherName</td></tr>
+                <tr><th>ម្ដាយ / Mother</th><td>@S.MotherName</td></tr>
+                <tr><th>ទូរស័ព្ទអាណាព្យាបាល / Guardian</th><td>@S.ParentPhone @(string.IsNullOrEmpty(S.ParentPhone2) ? "" : " / " + S.ParentPhone2)</td></tr>
+            </table>
+        </div>
+        <div style="width:30mm;text-align:center">
+            @if (!string.IsNullOrEmpty(S.PhotoPath)) { <img src="@S.PhotoPath" style="width:30mm;height:45mm;object-fit:cover;border:1px solid #ccc" alt="" /> }
+            else { <div style="width:30mm;height:45mm;border:1px dashed #999;display:flex;align-items:center;justify-content:center;font-size:.75rem">4x6</div> }
+        </div>
+    </div>
+
+    <table style="margin-top:10px">
+        <tr style="background:#F3F4F6"><th>មុខវិជ្ជា / Program</th><td><b>@ProgramText</b></td></tr>
+        @if (S.Class != null) { <tr><th>ថ្នាក់ / Class</th><td>@S.Class.Name</td></tr> }
+        @if (!string.IsNullOrEmpty(S.StudyTime)) { <tr><th>ម៉ោងសិក្សា / Study time</th><td>@StudyTimeText</td></tr> }
+        <tr><th>បង់សម្រាប់ / For</th><td>@F.Description</td></tr>
+        <tr><th>តម្លៃសិក្សា / Tuition</th><td>$@F.Amount.ToString("#,##0.00")@(F.Course?.IsMonthly == true ? " / ខែ (month)" : "")</td></tr>
+        @if (F.Discount > 0) { <tr><th>បញ្ចុះតម្លៃ / Discount</th><td>-$@F.Discount.ToString("#,##0.00")</td></tr> }
+        @if (P != null)
+        {
+            <tr><th>បង់លើកនេះ / Paid now</th><td><b style="font-size:1.1rem">$@P.Amount.ToString("#,##0.00")</b> (@P.Method)</td></tr>
+        }
+        <tr><th>បានបង់សរុប / Total paid</th><td><b>$@TotalPaid.ToString("#,##0.00")</b></td></tr>
+        <tr><th>នៅសល់ / Balance</th><td><b style="color:@(Balance > 0 ? "#B91C1C" : "#15803D")">$@Math.Max(0, Balance).ToString("#,##0.00")</b></td></tr>
+        @if (P == null) { <tr><th>ថ្ងៃផុតកំណត់ / Due date</th><td>@F.DueDate.ToString("dd/MM/yyyy")</td></tr> }
+        @if (!string.IsNullOrEmpty(P?.Note) && P.Note != "Enrollment") { <tr><th>ចំណាំ / Note</th><td>@P.Note</td></tr> }
+    </table>
+
+    <div style="display:flex;gap:16px;align-items:flex-end;margin-top:14px">
+        <div style="text-align:center">
+            <img src="@_qr" style="width:34mm" alt="KHQR" />
+            <div style="font-size:.75rem">ស្កេនដើម្បីបង់ប្រាក់ / Scan to pay (KHQR)</div>
+        </div>
+        <div style="flex:1;display:flex;justify-content:space-around;text-align:center;font-size:.9rem">
+            <div>អាណាព្យាបាល / Guardian<br /><br /><br />______________</div>
+            <div>អ្នកទទួល / Received by<br /><br /><br />______________<br />@P?.ReceivedBy</div>
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public Fee F { get; set; } = default!;
+    [Parameter, EditorRequired] public Student S { get; set; } = default!;
+    /// <summary>The payment this receipt is for; null prints an invoice for the unpaid fee.</summary>
+    [Parameter] public Payment? P { get; set; }
+    [Parameter] public decimal TotalPaid { get; set; }
+    private decimal Balance => F.Amount - F.Discount - TotalPaid;
+    private string _qr = SettingsService.DefaultPaymentQr;
+
+    private string ProgramText => F.Course == null ? F.Description
+        : string.IsNullOrEmpty(F.Course.NameKh) ? F.Course.Name : $"{F.Course.NameKh} ({F.Course.Name})";
+    private string StudyTimeText => (S.StudyTime ?? "").Replace("Mon-Fri", "ច័ន្ទ-សុក្រ").Replace("Sat-Sun", "សៅរ៍-អាទិត្យ");
+
+    protected override async Task OnInitializedAsync()
+    {
+        var qr = await Settings.GetAsync(SettingsService.PaymentQr);
+        if (!string.IsNullOrEmpty(qr)) _qr = qr;
+    }
+}

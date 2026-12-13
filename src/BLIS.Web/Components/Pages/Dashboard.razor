@@ -1,5 +1,6 @@
 @page "/"
 @inject IDbContextFactory<AppDbContext> DbFactory
+@inject SettingsService Settings
 
 <PageHeader Title="@L["Dashboard"]" Subtitle="@($"{L["Today"]}: {L.DayName(DateTime.Today.DayOfWeek)} {L.Date(DateTime.Today)}")">
     <AuthorizeView Roles="@Roles.Admin">
@@ -7,6 +8,27 @@
     </AuthorizeView>
     <MudButton Href="/attendance" Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Filled.FactCheck">@L["Take attendance"]</MudButton>
 </PageHeader>
+
+<MudPaper Elevation="2" Class="mb-4 pa-4 card school-banner">
+    <div class="d-flex align-center flex-wrap gap-4">
+        @if (!string.IsNullOrEmpty(_logo)) { <img src="@_logo" alt="logo" style="height:86px;width:86px;object-fit:contain;filter:drop-shadow(0 2px 6px rgba(0,0,0,.35))" /> }
+        else { <div style="height:76px;width:76px;border-radius:14px;background:rgba(255,255,255,.15);display:flex;align-items:center;justify-content:center;font-size:42px">🎓</div> }
+        <div style="flex:1;min-width:220px">
+            <div class="moul" style="font-size:1.3rem;line-height:1.8">@_schoolKh</div>
+            <div style="font-weight:700;font-size:1.1rem;letter-spacing:.5px">@_school</div>
+            <div class="d-flex flex-wrap gap-4 mt-1" style="opacity:.92;font-size:.92rem">
+                @if (!string.IsNullOrEmpty(_address)) { <span>📍 @_address</span> }
+                @if (!string.IsNullOrEmpty(_phone)) { <span>📞 <a href="@($"tel:{_phone}")" style="color:inherit">@_phone</a></span> }
+            </div>
+        </div>
+        <AuthorizeView Roles="@Roles.Admin">
+            @if (string.IsNullOrEmpty(_phone) || string.IsNullOrEmpty(_address))
+            {
+                <MudButton Href="/settings" Variant="Variant.Outlined" Size="Size.Small" Style="color:#fff;border-color:rgba(255,255,255,.6)" StartIcon="@Icons.Material.Filled.Edit">@L["Add address & phone"]</MudButton>
+            }
+        </AuthorizeView>
+    </div>
+</MudPaper>
 
 @if (_loading)
 {
@@ -112,6 +134,7 @@ else
 @code {
     [CascadingParameter] private Task<AuthenticationState> Auth { get; set; } = default!;
     private bool _loading = true;
+    private string _logo = "", _school = "", _schoolKh = "", _address = "", _phone = "";
     private readonly ChartOptions _attOpts = new() { ChartPalette = new[] { "#2563EB", "#DC2626", "#0EA5E9" } };
     private readonly ChartOptions _finOpts = new() { ChartPalette = new[] { "#16A34A", "#DC2626" } };
     private int _students, _female, _teachers, _classes, _courses, _todayAbsent, _pendingApps, _pendingLeave, _overdueCount;
@@ -127,6 +150,13 @@ else
     protected override async Task OnInitializedAsync()
     {
         var user = (await Auth).User;
+        var st = await Settings.GetAllAsync();
+        _logo = st.GetValueOrDefault(SettingsService.SchoolLogo, "");
+        if (string.IsNullOrEmpty(_logo)) _logo = SettingsService.DefaultLogo;
+        _school = st.GetValueOrDefault(SettingsService.SchoolName, "BLIS");
+        _schoolKh = st.GetValueOrDefault(SettingsService.SchoolNameKh, "");
+        _address = st.GetValueOrDefault(SettingsService.SchoolAddress, "");
+        _phone = st.GetValueOrDefault(SettingsService.SchoolPhone, "");
         await using var db = await DbFactory.CreateDbContextAsync();
         var today = DateTime.Today;
         _students = await db.Students.CountAsync(s => s.Status == StudentStatus.Active);

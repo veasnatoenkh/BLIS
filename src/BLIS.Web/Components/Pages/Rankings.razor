@@ -1,0 +1,134 @@
+@page "/rankings"
+@inject IDbContextFactory<AppDbContext> DbFactory
+@inject RankingService Ranking
+@inject BrowserService Browser
+@inject ISnackbar Snackbar
+
+<PageHeader Title="@L["Rankings & honor certificates"]" Subtitle="@L["Top students by average score, with printable honor certificates"]">
+    @if (_result?.Rows.Count > 0)
+    {
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.WorkspacePremium" OnClick="@(() => PrintHonor(null))">@($"{L["Print certificates for top"]} {_top}")</MudButton>
+        <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Print" OnClick="@(() => Browser.PrintAsync())">@L["Print ranking list"]</MudButton>
+    }
+</PageHeader>
+
+<MudPaper Class="pa-3 mb-3 card no-print" Elevation="1">
+    <MudGrid Spacing="2">
+        <MudItem xs="12" sm="3">
+            <MudSelect T="int?" @bind-Value="_classId" Label="@L["Class"]" Variant="Variant.Outlined" Margin="Margin.Dense">
+                @foreach (var c in _classes) { <MudSelectItem T="int?" Value="@c.Id">@c.Name</MudSelectItem> }
+            </MudSelect>
+        </MudItem>
+        <MudItem xs="12" sm="3">
+            <MudSelect T="RankPeriod" @bind-Value="_period" Label="@L["Ranking period"]" Variant="Variant.Outlined" Margin="Margin.Dense">
+                <MudSelectItem T="RankPeriod" Value="RankPeriod.Month">@L["Monthly"]</MudSelectItem>
+                <MudSelectItem T="RankPeriod" Value="RankPeriod.Semester">@L["Semester"]</MudSelectItem>
+                <MudSelectItem T="RankPeriod" Value="RankPeriod.Year">@L["Yearly"]</MudSelectItem>
+            </MudSelect>
+        </MudItem>
+        <MudItem xs="12" sm="3">
+            @if (_period == RankPeriod.Month)
+            {
+                <MudTextField T="string" @bind-Value="_month" Label="@L["Month"]" InputType="InputType.Month" Variant="Variant.Outlined" Margin="Margin.Dense" />
+            }
+            else if (_period == RankPeriod.Semester)
+            {
+                <MudSelect T="int?" @bind-Value="_semId" Label="@L["Semester"]" Variant="Variant.Outlined" Margin="Margin.Dense">
+                    @foreach (var s in _semesters) { <MudSelectItem T="int?" Value="@s.Id">@s.AcademicYear?.Name - @s.Name</MudSelectItem> }
+                </MudSelect>
+            }
+            else
+            {
+                <MudSelect T="int?" @bind-Value="_yearId" Label="@L["Academic year"]" Variant="Variant.Outlined" Margin="Margin.Dense">
+                    @foreach (var y in _years) { <MudSelectItem T="int?" Value="@y.Id">@y.Name</MudSelectItem> }
+                </MudSelect>
+            }
+        </MudItem>
+        <MudItem xs="6" sm="1">
+            <MudNumericField @bind-Value="_top" Label="@L["Top"]" Min="1" Max="20" Variant="Variant.Outlined" Margin="Margin.Dense" />
+        </MudItem>
+        <MudItem xs="6" sm="2"><MudButton Variant="Variant.Filled" Color="Color.Primary" FullWidth="true" Class="mt-1" OnClick="Load">@L["Show"]</MudButton></MudItem>
+    </MudGrid>
+</MudPaper>
+
+@if (_result != null)
+{
+    <MudText Typo="Typo.h6" Class="mb-2">@_result.ClassName · @(L.IsKhmer ? _result.PeriodKh : _result.PeriodEn)</MudText>
+    @if (_result.Rows.Count == 0)
+    {
+        <MudAlert Severity="Severity.Info">@L["No exam scores in this period"]</MudAlert>
+    }
+    else
+    {
+        <MudGrid Spacing="2" Class="mb-3">
+            @foreach (var r in _result.Rows.Where(r => r.Rank <= Math.Min(_top, 3)))
+            {
+                <MudItem xs="12" sm="4">
+                    <MudPaper Elevation="2" Class="@($"stat-card {(r.Rank == 1 ? "grad-orange" : r.Rank == 2 ? "grad-blue" : "grad-purple")}")">
+                        <div style="font-size:2rem">@(r.Rank == 1 ? "🥇" : r.Rank == 2 ? "🥈" : "🥉")</div>
+                        <div class="stat-value" style="font-size:1.3rem">@r.Student.Display</div>
+                        <div class="stat-label">@L["Average"]: <b>@r.Average.ToString("0.00")</b>%</div>
+                    </MudPaper>
+                </MudItem>
+            }
+        </MudGrid>
+        <MudTable Items="_result.Rows" Dense="true" Hover="true" Elevation="1" Breakpoint="Breakpoint.Sm">
+            <HeaderContent>
+                <MudTh>@L["Rank"]</MudTh><MudTh>@L["Code"]</MudTh><MudTh>@L["Student"]</MudTh><MudTh>@L["Exams"]</MudTh><MudTh>@L["Average"] (%)</MudTh><MudTh>@L["Grade"]</MudTh><MudTh></MudTh>
+            </HeaderContent>
+            <RowTemplate>
+                <MudTd DataLabel="@L["Rank"]"><b>@(context.Rank <= 3 ? (context.Rank == 1 ? "🥇 " : context.Rank == 2 ? "🥈 " : "🥉 ") : "")@context.Rank</b></MudTd>
+                <MudTd DataLabel="@L["Code"]">@context.Student.StudentCode</MudTd>
+                <MudTd DataLabel="@L["Student"]">@context.Student.Display</MudTd>
+                <MudTd DataLabel="@L["Exams"]">@context.ExamCount</MudTd>
+                <MudTd DataLabel="@L["Average"]"><b>@context.Average.ToString("0.00")</b></MudTd>
+                <MudTd DataLabel="@L["Grade"]">@ExamDetail.Letter(context.Average, 100)</MudTd>
+                <MudTd>
+                    @if (context.Rank <= _top)
+                    {
+                        <MudButton Size="Size.Small" Class="no-print" StartIcon="@Icons.Material.Filled.WorkspacePremium" OnClick="@(() => PrintHonor(context.Student.Id))">@L["Honor certificate"]</MudButton>
+                    }
+                </MudTd>
+            </RowTemplate>
+        </MudTable>
+    }
+}
+
+@code {
+    private List<SchoolClass> _classes = new();
+    private List<Semester> _semesters = new();
+    private List<AcademicYear> _years = new();
+    private int? _classId, _semId, _yearId;
+    private RankPeriod _period = RankPeriod.Month;
+    private string _month = DateTime.Today.ToString("yyyy-MM");
+    private int _top = 5;
+    private RankResult? _result;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        _classes = await db.Classes.OrderBy(c => c.Name).ToListAsync();
+        _semesters = await db.Semesters.Include(s => s.AcademicYear).OrderByDescending(s => s.StartDate).ToListAsync();
+        _years = await db.AcademicYears.OrderByDescending(y => y.StartDate).ToListAsync();
+        var today = DateTime.Today;
+        _classId = _classes.FirstOrDefault()?.Id;
+        _semId = _semesters.FirstOrDefault(s => s.StartDate <= today && s.EndDate >= today)?.Id ?? _semesters.FirstOrDefault()?.Id;
+        _yearId = _years.FirstOrDefault(y => y.IsCurrent)?.Id ?? _years.FirstOrDefault()?.Id;
+        if (_classId != null) await Load();
+    }
+
+    private string PeriodValue => _period switch { RankPeriod.Month => _month, RankPeriod.Semester => _semId?.ToString() ?? "", _ => _yearId?.ToString() ?? "" };
+
+    private async Task Load()
+    {
+        if (_classId == null) { Snackbar.Add(L["Please choose a class or course"], Severity.Warning); return; }
+        _result = await Ranking.RankAsync(_classId.Value, _period, PeriodValue);
+    }
+
+    private async Task PrintHonor(int? studentId)
+    {
+        var url = $"/print/honor?class={_classId}&period={_period}&value={Uri.EscapeDataString(PeriodValue)}&top={_top}";
+        if (studentId != null) url += $"&student={studentId}";
+        await Browser.OpenAsync(url);
+    }
+}

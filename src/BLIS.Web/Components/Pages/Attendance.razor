@@ -2,6 +2,8 @@
 @inject IDbContextFactory<AppDbContext> DbFactory
 @inject ISnackbar Snackbar
 @inject ICurrentUser Me
+@inject AttendanceSheetService Sheets
+@inject BrowserService Browser
 
 <PageHeader Title="@L["Attendance"]" Subtitle="@L["Click to mark each student, then save"]" />
 
@@ -24,6 +26,33 @@
         </MudItem>
     </MudGrid>
 </MudPaper>
+
+<MudExpansionPanels Class="mb-3" Elevation="1">
+    <MudExpansionPanel Text="@L["Paper attendance sheet (Excel)"]" Icon="@Icons.Material.Filled.GridOn">
+        <MudText Typo="Typo.body2" Class="mb-3">@L["ATT_EXCEL_HELP"]</MudText>
+        <MudGrid Spacing="2" Class="align-center">
+            <MudItem xs="12" sm="3">
+                <MudDatePicker Date="_month" DateChanged="@(d => _month = d ?? DateTime.Today)" Label="@L["Month"]" OpenTo="OpenTo.Month" FixDay="1" DateFormat="MM/yyyy" Variant="Variant.Outlined" Margin="Margin.Dense" />
+            </MudItem>
+            <MudItem xs="12" sm="9" Class="d-flex flex-wrap gap-2">
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Download" Disabled="@(_selectedId == null || _busy)" OnClick="DownloadSheet">@L["Download sheet"]</MudButton>
+                <AuthorizeView Roles="@Roles.Admin">
+                    <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Filled.LibraryBooks" Disabled="_busy" OnClick="DownloadAll">@L["All programs (one sheet per time)"]</MudButton>
+                </AuthorizeView>
+                <MudFileUpload T="IBrowserFile" Accept=".xlsx" FilesChanged="UploadSheet">
+                    <ActivatorContent><MudButton Variant="Variant.Filled" Color="Color.Success" StartIcon="@Icons.Material.Filled.UploadFile" Disabled="_busy">@L["Upload filled sheet"]</MudButton></ActivatorContent>
+                </MudFileUpload>
+            </MudItem>
+        </MudGrid>
+        @if (_importMsg != null)
+        {
+            <MudAlert Severity="@(_importErrors.Count == 0 ? Severity.Success : Severity.Warning)" Class="mt-3" Dense="true">
+                @_importMsg
+                @foreach (var e in _importErrors.Take(15)) { <div style="font-size:.8rem">• @e</div> }
+            </MudAlert>
+        }
+    </MudExpansionPanel>
+</MudExpansionPanels>
 
 @if (_rows.Count > 0)
 {
@@ -133,6 +162,55 @@ else if (_selectedId != null)
                 Note = e?.Note ?? ""
             });
         }
+    }
+
+    private DateTime? _month = DateTime.Today;
+    private bool _busy;
+    private string? _importMsg;
+    private List<string> _importErrors = new();
+
+    private string SheetFileName(string name) => $"Attendance_{string.Concat(name.Split(Path.GetInvalidFileNameChars()))}_{_month:yyyy-MM}.xlsx";
+
+    private async Task DownloadSheet()
+    {
+        if (_selectedId == null) return;
+        _busy = true;
+        try
+        {
+            var bytes = await Sheets.BuildAsync(_mode, _selectedId, _month ?? DateTime.Today);
+            var name = _mode == "class" ? _classes.FirstOrDefault(c => c.Id == _selectedId)?.Name : _courses.FirstOrDefault(c => c.Id == _selectedId)?.Name;
+            await Browser.DownloadAsync(SheetFileName(name ?? "sheet"), bytes, ExcelService.Mime);
+        }
+        finally { _busy = false; }
+    }
+
+    private async Task DownloadAll()
+    {
+        _busy = true;
+        try { await Browser.DownloadAsync(SheetFileName("All"), await Sheets.BuildAsync("all", null, _month ?? DateTime.Today), ExcelService.Mime); }
+        finally { _busy = false; }
+    }
+
+    private async Task UploadSheet(IBrowserFile f)
+    {
+        _busy = true; _importMsg = null; _importErrors.Clear();
+        try
+        {
+            var user = (await Auth).User;
+            HashSet<int>? cls = null, crs = null;
+            if (!user.IsInRole(Roles.Admin)) { cls = _classes.Select(c => c.Id).ToHashSet(); crs = _courses.Select(c => c.Id).ToHashSet(); }
+            using var ms = new MemoryStream();
+            await using (var s = f.OpenReadStream(10 * 1024 * 1024)) await s.CopyToAsync(ms);
+            ms.Position = 0;
+            var res = await Sheets.ImportAsync(ms, Me.UserName, cls, crs);
+            _importErrors = res.Errors;
+            _importMsg = res.Sheets == 0 ? L["This file is not a BLIS attendance sheet. Download the sheet from this page first."]
+                : $"{L["Attendance saved"]}: {res.Saved} ({res.Sheets} sheet)";
+            Snackbar.Add(_importMsg, res.Sheets == 0 ? Severity.Warning : Severity.Success);
+            if (_selectedId != null) await LoadRows();
+        }
+        catch (Exception ex) { _importMsg = ex.Message; Snackbar.Add(ex.Message, Severity.Error); }
+        finally { _busy = false; }
     }
 
     private void AllPresent() { foreach (var r in _rows) r.Status = AttendanceStatus.Present; }

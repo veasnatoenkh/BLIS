@@ -34,8 +34,12 @@ else
                         <tr><td>@L["Gender"]</td><td>@L.E(_s.Gender)</td></tr>
                         <tr><td>@L["Date of birth"]</td><td>@L.Date(_s.DateOfBirth)</td></tr>
                         <tr><td>@L["Phone"]</td><td>@_s.Phone</td></tr>
+                        @if (!string.IsNullOrEmpty(_s.PlaceOfBirth)) { <tr><td>@L["Place of birth"]</td><td>@_s.PlaceOfBirth</td></tr> }
+                        @if (!string.IsNullOrEmpty(_s.StudyTime)) { <tr><td>@L["Study time"]</td><td>@_s.StudyTime</td></tr> }
+                        @if (!string.IsNullOrEmpty(_s.FatherName)) { <tr><td>@L["Father's name"]</td><td>@_s.FatherName</td></tr> }
+                        @if (!string.IsNullOrEmpty(_s.MotherName)) { <tr><td>@L["Mother's name"]</td><td>@_s.MotherName</td></tr> }
                         <tr><td>@L["Parent / guardian"]</td><td>@_s.ParentName</td></tr>
-                        <tr><td>@L["Parent phone"]</td><td>@_s.ParentPhone</td></tr>
+                        <tr><td>@L["Parent phone"]</td><td>@_s.ParentPhone @(string.IsNullOrEmpty(_s.ParentPhone2) ? "" : " / " + _s.ParentPhone2)</td></tr>
                         <tr><td>@L["Address"]</td><td>@_s.Address</td></tr>
                         <tr><td>@L["Enrolled"]</td><td>@L.Date(_s.EnrolledDate)</td></tr>
                     </tbody>

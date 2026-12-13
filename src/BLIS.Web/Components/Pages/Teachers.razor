@@ -17,7 +17,7 @@
         <MudTextField @bind-Value="_search" Placeholder="@L["Search"]" Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search" Immediate="true" Margin="Margin.Dense" Class="mt-0" />
     </ToolBarContent>
     <HeaderContent>
-        <MudTh></MudTh><MudTh>@L["Code"]</MudTh><MudTh>@L["Name"]</MudTh><MudTh>@L["Gender"]</MudTh><MudTh>@L["Phone"]</MudTh>
+        <MudTh></MudTh><MudTh>@L["Code"]</MudTh><MudTh>@L["Name"]</MudTh><MudTh>@L["Gender"]</MudTh><MudTh>@L["Phone"]</MudTh><MudTh>@L["Teaching type"]</MudTh><MudTh>@L["Education level"]</MudTh>
         <MudTh>@L["Base salary"]</MudTh><MudTh>@L["Hourly rate"]</MudTh><MudTh>@L["Status"]</MudTh><MudTh></MudTh>
     </HeaderContent>
     <RowTemplate>
@@ -29,6 +29,8 @@
         <MudTd DataLabel="@L["Name"]"><b>@context.FullNameKh</b> <span class="mud-text-secondary">@context.FullName</span></MudTd>
         <MudTd DataLabel="@L["Gender"]">@L.E(context.Gender)</MudTd>
         <MudTd DataLabel="@L["Phone"]">@context.Phone</MudTd>
+        <MudTd DataLabel="@L["Teaching type"]">@L.E(context.TeachingType)</MudTd>
+        <MudTd DataLabel="@L["Education level"]">@context.EducationLevel</MudTd>
         <MudTd DataLabel="@L["Base salary"]">@L.Money(context.BaseSalary)</MudTd>
         <MudTd DataLabel="@L["Hourly rate"]">@L.Money(context.HourlyRate)</MudTd>
         <MudTd DataLabel="@L["Status"]"><StatusChip Text="@(context.IsActive ? L["Active"] : L["Inactive"])" Color="@(context.IsActive ? Color.Success : Color.Default)" /></MudTd>
@@ -39,10 +41,11 @@
     </RowTemplate>
 </MudTable>
 
-<MudDialog @bind-Visible="_show">
+<MudDialog @bind-Visible="_show" Options="_wide">
     <TitleContent><MudText Typo="Typo.h6">@(_edit.Id == 0 ? L["Add teacher"] : L["Edit teacher"])</MudText></TitleContent>
     <DialogContent>
         <MudGrid Spacing="2">
+            <MudItem xs="12"><PhotoCropper @bind-Value="_edit.PhotoPath" Folder="teachers" /></MudItem>
             <MudItem xs="12" sm="3"><MudTextField @bind-Value="_edit.Code" Label="@L["Code"]" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
             <MudItem xs="12" sm="5"><MudTextField @bind-Value="_edit.FullName" Label="@($"{L["Name"]} (English) *")" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
             <MudItem xs="12" sm="4"><MudTextField @bind-Value="_edit.FullNameKh" Label="@L["Khmer name"]" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
@@ -52,18 +55,21 @@
                     <MudSelectItem T="Gender" Value="Gender.Female">@L["Female"]</MudSelectItem>
                 </MudSelect>
             </MudItem>
+            <MudItem xs="6" sm="4"><MudDatePicker @bind-Date="_edit.DateOfBirth" Label="@L["Date of birth"]" DateFormat="dd/MM/yyyy" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+            <MudItem xs="12" sm="4">
+                <MudSelect T="TeachingType" @bind-Value="_edit.TeachingType" Label="@L["Teaching type"]" Variant="Variant.Outlined" Margin="Margin.Dense">
+                    @foreach (var t in Enum.GetValues<TeachingType>()) { <MudSelectItem T="TeachingType" Value="@t">@L.E(t)</MudSelectItem> }
+                </MudSelect>
+            </MudItem>
+            <MudItem xs="12"><MudTextField @bind-Value="_edit.Address" Label="@L["Current address"]" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
             <MudItem xs="6" sm="4"><MudTextField @bind-Value="_edit.Phone" Label="@L["Phone"]" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
-            <MudItem xs="12" sm="4"><MudTextField @bind-Value="_edit.Email" Label="Email" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
-            <MudItem xs="12"><MudTextField @bind-Value="_edit.Address" Label="@L["Address"]" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+            <MudItem xs="6" sm="4"><MudTextField @bind-Value="_edit.Email" Label="Email" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+            <MudItem xs="12" sm="4"><MudTextField @bind-Value="_edit.EducationLevel" Label="@L["Education level"]" HelperText="@L["e.g. Bachelor of English"]" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
             <MudItem xs="6" sm="4"><MudNumericField @bind-Value="_edit.BaseSalary" Label="@($"{L["Base salary"]} ($)")" Variant="Variant.Outlined" Margin="Margin.Dense" Min="0" /></MudItem>
             <MudItem xs="6" sm="4"><MudNumericField @bind-Value="_edit.HourlyRate" Label="@($"{L["Hourly rate"]} ($)")" Variant="Variant.Outlined" Margin="Margin.Dense" Min="0" /></MudItem>
             <MudItem xs="12" sm="4"><MudDatePicker Date="_edit.HireDate" DateChanged="@(d => _edit.HireDate = d ?? DateTime.Today)" Label="@L["Hire date"]" DateFormat="dd/MM/yyyy" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
             <MudItem xs="12" Class="d-flex align-center gap-3">
                 <MudSwitch @bind-Value="_edit.IsActive" Label="@L["Active"]" Color="Color.Success" />
-                @if (!string.IsNullOrEmpty(_edit.PhotoPath)) { <MudAvatar><MudImage Src="@_edit.PhotoPath" /></MudAvatar> }
-                <MudFileUpload T="IBrowserFile" Accept="image/*" FilesChanged="Upload">
-                    <ActivatorContent><MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.PhotoCamera">@L["Upload photo"]</MudButton></ActivatorContent>
-                </MudFileUpload>
             </MudItem>
         </MudGrid>
     </DialogContent>
@@ -92,15 +98,11 @@
     {
         _edit = t == null
             ? new Teacher { Code = $"T{_list.Count + 1:000}" }
-            : new Teacher { Id = t.Id, Code = t.Code, FullName = t.FullName, FullNameKh = t.FullNameKh, Gender = t.Gender, Phone = t.Phone, Email = t.Email, Address = t.Address, BaseSalary = t.BaseSalary, HourlyRate = t.HourlyRate, HireDate = t.HireDate, PhotoPath = t.PhotoPath, IsActive = t.IsActive };
+            : new Teacher { Id = t.Id, Code = t.Code, FullName = t.FullName, FullNameKh = t.FullNameKh, Gender = t.Gender, Phone = t.Phone, Email = t.Email, Address = t.Address, BaseSalary = t.BaseSalary, HourlyRate = t.HourlyRate, HireDate = t.HireDate, PhotoPath = t.PhotoPath, IsActive = t.IsActive, DateOfBirth = t.DateOfBirth, EducationLevel = t.EducationLevel, TeachingType = t.TeachingType };
         _show = true;
     }
 
-    private async Task Upload(IBrowserFile f)
-    {
-        await using var s = f.OpenReadStream(5 * 1024 * 1024);
-        _edit.PhotoPath = await Files.SaveAsync(s, "teachers", Path.GetExtension(f.Name));
-    }
+    private readonly DialogOptions _wide = new() { MaxWidth = MaxWidth.Medium, FullWidth = true };
 
     private async Task Save()
     {

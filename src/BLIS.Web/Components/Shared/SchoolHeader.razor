@@ -19,5 +19,6 @@
         _address = s.GetValueOrDefault(SettingsService.SchoolAddress, "");
         _phone = s.GetValueOrDefault(SettingsService.SchoolPhone, "");
         _logo = s.GetValueOrDefault(SettingsService.SchoolLogo, "");
+        if (string.IsNullOrEmpty(_logo)) _logo = SettingsService.DefaultLogo;
     }
 }

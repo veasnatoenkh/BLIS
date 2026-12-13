@@ -30,6 +30,15 @@ else
                             <ActivatorContent><MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Image">@L["Upload logo"]</MudButton></ActivatorContent>
                         </MudFileUpload>
                     </MudItem>
+                    <MudItem xs="12"><MudDivider Class="my-2" /><MudText Typo="Typo.subtitle1"><b>@L["Payment QR"]</b></MudText>
+                        <MudText Typo="Typo.caption" Class="mud-text-secondary">@L["Shown on the enrollment form and printed invoices"]</MudText></MudItem>
+                    <MudItem xs="12" Class="d-flex align-center gap-3">
+                        <img src="@(string.IsNullOrEmpty(_s[SettingsService.PaymentQr]) ? SettingsService.DefaultPaymentQr : _s[SettingsService.PaymentQr])" style="height:160px;border-radius:8px" alt="KHQR" />
+                        <MudFileUpload T="IBrowserFile" Accept="image/*" FilesChanged="UploadQr">
+                            <ActivatorContent><MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.QrCode2">@L["Upload payment QR"]</MudButton></ActivatorContent>
+                        </MudFileUpload>
+                        <MudButton Variant="Variant.Text" OnClick="@(() => _s![SettingsService.PaymentQr] = SettingsService.DefaultPaymentQr)">@L["Use default"]</MudButton>
+                    </MudItem>
                 </MudGrid>
             </MudPaper>
         </MudTabPanel>
@@ -100,7 +109,7 @@ Redirect URI: @($"{Nav.BaseUri}google/callback")</MudAlert>
     [SupplyParameterFromQuery(Name = "drive")] public string? DriveResult { get; set; }
     private static readonly string[] Keys =
     {
-        SettingsService.SchoolName, SettingsService.SchoolNameKh, SettingsService.SchoolAddress, SettingsService.SchoolPhone, SettingsService.SchoolLogo,
+        SettingsService.SchoolName, SettingsService.SchoolNameKh, SettingsService.SchoolAddress, SettingsService.SchoolPhone, SettingsService.SchoolLogo, SettingsService.PaymentQr,
         SettingsService.TelegramToken, SettingsService.TelegramChatId, SettingsService.TelegramNotifyEnrollment, SettingsService.TelegramNotifyAbsence,
         SettingsService.TelegramNotifyFees, SettingsService.AbsenceThreshold, SettingsService.FeeReminderDays,
         SettingsService.DriveClientId, SettingsService.DriveClientSecret, SettingsService.DriveFolderId, SettingsService.DriveDaily,
@@ -134,6 +143,12 @@ Redirect URI: @($"{Nav.BaseUri}google/callback")</MudAlert>
     {
         await using var s = f.OpenReadStream(3 * 1024 * 1024);
         _s![SettingsService.SchoolLogo] = await Files.SaveAsync(s, "school", Path.GetExtension(f.Name));
+    }
+
+    private async Task UploadQr(IBrowserFile f)
+    {
+        await using var s = f.OpenReadStream(5 * 1024 * 1024);
+        _s![SettingsService.PaymentQr] = await Files.SaveAsync(s, "school", Path.GetExtension(f.Name));
     }
 
     private async Task TestTelegram()
