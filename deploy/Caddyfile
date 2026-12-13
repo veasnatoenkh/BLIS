@@ -1,0 +1,6 @@
+# Caddy gets and renews a free Let's Encrypt certificate for {$DOMAIN} automatically.
+# reverse_proxy passes WebSocket upgrades through, which Blazor Server needs.
+{$DOMAIN} {
+	encode gzip
+	reverse_proxy blis:8080
+}
