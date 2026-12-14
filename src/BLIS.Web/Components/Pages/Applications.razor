@@ -124,8 +124,7 @@
 
     private bool ValidateNew()
     {
-        _photoError = string.IsNullOrEmpty(_new.PhotoPath);
-        if (Public.Apply.IsIncomplete(_new)) { Snackbar.Add($"{L["Please fill in the required fields"]} ({L["name, phone and 4x6 photo"]})", Severity.Warning); return false; }
+        if (Public.Apply.IsIncomplete(_new)) { Snackbar.Add($"{L["Please fill in the required fields"]} ({L["name, phone, program and time"]})", Severity.Warning); return false; }
         if (_new.Price <= 0) _new.Price = _coursesList.FirstOrDefault(c => c.Id == _new.CourseId)?.Price ?? 0;
         return true;
     }

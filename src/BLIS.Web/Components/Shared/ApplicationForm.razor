@@ -2,7 +2,7 @@
 
 <MudGrid Spacing="2">
     <MudItem xs="12"><MudText Typo="Typo.subtitle1" Color="Color.Primary"><b>១. @L["Student information"]</b></MudText></MudItem>
-    <MudItem xs="12"><PhotoCropper @bind-Value="Model.PhotoPath" Folder="applications" Required="true" Error="@PhotoError" /></MudItem>
+    <MudItem xs="12"><PhotoCropper @bind-Value="Model.PhotoPath" Folder="applications" Required="false" Error="@PhotoError" /></MudItem>
     <MudItem xs="12" sm="6"><MudTextField @bind-Value="Model.NameKh" Label="@($"{L["Khmer name"]} *")" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
     <MudItem xs="6" sm="3"><MudTextField @bind-Value="Model.LastName" Label="@($"{L["Last name (Latin)"]} *")" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
     <MudItem xs="6" sm="3"><MudTextField @bind-Value="Model.FirstName" Label="@($"{L["First name (Latin)"]} *")" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>

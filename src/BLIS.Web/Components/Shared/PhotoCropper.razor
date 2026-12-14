@@ -12,7 +12,7 @@
             @(string.IsNullOrEmpty(Value) ? L["Upload photo 4x6"] : L["Change photo"])
         </MudButton>
         <MudText Typo="Typo.caption" Class="d-block mt-1" Color="@(Error ? Color.Error : Color.Default)">
-            @(Required ? L["Required"] + " · " : "")@L["Photo is cropped to 4x6 ratio"]
+            @(Required ? L["Required"] : L["Optional, can be added later"]) · @L["Photo is cropped to 4x6 ratio"]
         </MudText>
     </div>
 </div>
