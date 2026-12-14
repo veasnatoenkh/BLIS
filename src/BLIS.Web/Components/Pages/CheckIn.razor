@@ -1,0 +1,384 @@
+@page "/checkin"
+@inject IDbContextFactory<AppDbContext> DbFactory
+@inject CheckInService CheckIns
+@inject ISnackbar Snackbar
+@inject IJSRuntime JS
+
+<PageHeader Title="@L["Teacher check-in"]" Subtitle="@L["Check in when you start teaching and check out when you leave, inside the school zone"]" />
+
+@if (_myTeacherId != null)
+{
+    <MudPaper Class="pa-4 mb-4 card checkin-card" Elevation="1">
+        <div class="d-flex flex-column align-center gap-3" style="text-align:center">
+            <MudText Typo="Typo.h5"><b>@DateTime.Now.ToString("HH:mm")</b> · @L.Date(DateTime.Today)</MudText>
+            @if (_open != null)
+            {
+                <StatusChip Text="@($"{L["Teaching now"]} · {L["since"]} {_open.CheckInAt:HH:mm}")" Color="Color.Success" />
+                <MudButton Variant="Variant.Filled" Color="Color.Warning" Size="Size.Large" Disabled="_busy"
+                           StartIcon="@Icons.Material.Filled.Logout" Class="checkin-btn" OnClick="@(() => Do(false))">
+                    @L["Check out"]
+                </MudButton>
+            }
+            else
+            {
+                <StatusChip Text="@L["Not checked in"]" Color="Color.Default" />
+                <MudButton Variant="Variant.Filled" Color="Color.Success" Size="Size.Large" Disabled="_busy"
+                           StartIcon="@Icons.Material.Filled.Login" Class="checkin-btn" OnClick="@(() => Do(true))">
+                    @L["Check in"]
+                </MudButton>
+            }
+            @if (_busy)
+            {
+                <div class="d-flex align-center gap-2"><MudProgressCircular Indeterminate Size="Size.Small" /> @L["Getting your location..."]</div>
+            }
+            @if (_error != null)
+            {
+                <MudAlert Severity="Severity.Error" Style="white-space:pre-line;text-align:left">@_error</MudAlert>
+            }
+        </div>
+    </MudPaper>
+
+    <MudText Typo="Typo.h6" Class="mb-2">@L["My check-ins this month"] · <b>@_mine.Sum(c => c.Hours).ToString("0.##") @L["hours"]</b></MudText>
+    <MudTable Items="_mine" Dense="true" Hover="true" Elevation="1" Breakpoint="Breakpoint.Sm" Class="mb-4">
+        <HeaderContent><MudTh>@L["Date"]</MudTh><MudTh>@L["Check in"]</MudTh><MudTh>@L["Check out"]</MudTh><MudTh>@L["Hours"]</MudTh><MudTh>@L["Status"]</MudTh></HeaderContent>
+        <RowTemplate>
+            <MudTd DataLabel="@L["Date"]">@L.Date(context.CheckInAt)</MudTd>
+            <MudTd DataLabel="@L["Check in"]">@context.CheckInAt.ToString("HH:mm")</MudTd>
+            <MudTd DataLabel="@L["Check out"]">@context.CheckOutAt?.ToString("HH:mm")</MudTd>
+            <MudTd DataLabel="@L["Hours"]">@(context.CheckOutAt == null ? "" : context.Hours.ToString("0.##"))</MudTd>
+            <MudTd DataLabel="@L["Status"]"><StatusChip Text="@StatusText(context)" Color="@StatusColor(context)" /></MudTd>
+        </RowTemplate>
+        <NoRecordsContent>@L["No records"]</NoRecordsContent>
+    </MudTable>
+}
+else if (!_isAdmin)
+{
+    <MudAlert Severity="Severity.Warning">@L["Your account is not linked to a teacher. Please ask the admin to link it in Users."]</MudAlert>
+}
+
+@if (_isAdmin)
+{
+    <MudTabs Rounded="true" ApplyEffectsToContainer="true" PanelClass="pt-3">
+        <MudTabPanel Text="@L["Check-in log"]" Icon="@Icons.Material.Filled.ListAlt">
+            <MudPaper Class="pa-3 mb-3 card d-flex flex-wrap gap-2 align-center no-print" Elevation="1">
+                <MudTextField T="string" @bind-Value="_month" Label="@L["Month"]" InputType="InputType.Month" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width:180px" TextChanged="@(async _ => await LoadLog())" />
+                <MudSelect T="int?" Value="_teacherFilter" ValueChanged="@(async v => { _teacherFilter = v; await LoadLog(); })" Label="@L["Teacher"]" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true" Style="min-width:220px">
+                    @foreach (var t in _teachers) { <MudSelectItem T="int?" Value="@t.Id">@t.Display</MudSelectItem> }
+                </MudSelect>
+                <MudSpacer />
+                <MudText><b>@L["Total"]: @_log.Sum(c => c.Hours).ToString("0.##") @L["hours"]</b></MudText>
+            </MudPaper>
+            <MudTable Items="_log" Dense="true" Hover="true" Elevation="1" Breakpoint="Breakpoint.Sm">
+                <HeaderContent>
+                    <MudTh>@L["Date"]</MudTh><MudTh>@L["Teacher"]</MudTh><MudTh>@L["Check in"]</MudTh><MudTh>@L["Check out"]</MudTh>
+                    <MudTh>@L["Hours"]</MudTh><MudTh>@L["Zone"]</MudTh><MudTh>@L["Status"]</MudTh><MudTh></MudTh>
+                </HeaderContent>
+                <RowTemplate>
+                    <MudTd DataLabel="@L["Date"]">@L.Date(context.CheckInAt)</MudTd>
+                    <MudTd DataLabel="@L["Teacher"]"><b>@context.Teacher?.Display</b></MudTd>
+                    <MudTd DataLabel="@L["Check in"]">
+                        @context.CheckInAt.ToString("HH:mm")
+                        <a href="@MapUrl(context.InLatitude, context.InLongitude)" target="_blank" title="@L["View on map"]" class="no-print">📍</a>
+                        <div class="mud-text-secondary" style="font-size:.75rem">@context.InDistance.ToString("0") m (±@context.InAccuracy.ToString("0") m)</div>
+                    </MudTd>
+                    <MudTd DataLabel="@L["Check out"]">
+                        @context.CheckOutAt?.ToString("HH:mm")
+                        @if (context.OutLatitude is double la && context.OutLongitude is double lo)
+                        {
+                            <a href="@MapUrl(la, lo)" target="_blank" title="@L["View on map"]" class="no-print">📍</a>
+                            <div class="mud-text-secondary" style="font-size:.75rem">@context.OutDistance?.ToString("0") m (±@context.OutAccuracy?.ToString("0") m)</div>
+                        }
+                    </MudTd>
+                    <MudTd DataLabel="@L["Hours"]">@(context.CheckOutAt == null ? "" : context.Hours.ToString("0.##"))</MudTd>
+                    <MudTd DataLabel="@L["Zone"]">@context.Zone?.Name</MudTd>
+                    <MudTd DataLabel="@L["Status"]">
+                        <StatusChip Text="@StatusText(context)" Color="@StatusColor(context)" />
+                        @if (!string.IsNullOrEmpty(context.Note)) { <div class="mud-text-secondary" style="font-size:.75rem">@context.Note</div> }
+                    </MudTd>
+                    <MudTd Class="no-print" Style="white-space:nowrap">
+                        <MudIconButton Icon="@Icons.Material.Filled.EditCalendar" Size="Size.Small" Title="@L["Set check-out time"]" OnClick="@(() => EditOut(context))" />
+                        <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" Color="Color.Error" OnClick="@(() => Delete(context))" />
+                    </MudTd>
+                </RowTemplate>
+                <NoRecordsContent>@L["No records"]</NoRecordsContent>
+            </MudTable>
+            <MudText Typo="Typo.caption" Class="mud-text-secondary mt-2 d-block">@L["Hours are added automatically to Salary & hours when a teacher checks out."]</MudText>
+        </MudTabPanel>
+
+        <MudTabPanel Text="@L["School zones"]" Icon="@Icons.Material.Filled.LocationOn">
+            <MudPaper Class="pa-4 mb-3 card" Elevation="1">
+                <MudText Typo="Typo.subtitle1" Class="mb-2"><b>@(_zone.Id == 0 ? L["Add zone"] : L["Edit zone"])</b></MudText>
+                <MudGrid Spacing="2">
+                    <MudItem xs="12" sm="4"><MudTextField @bind-Value="_zone.Name" Label="@L["Zone name"]" Placeholder="@L["e.g. Main campus"]" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+                    <MudItem xs="12" sm="5"><MudTextField @bind-Value="_coords" Label="@L["Location (latitude, longitude)"]" Placeholder="11.5564, 104.9282" Variant="Variant.Outlined" Margin="Margin.Dense" HelperText="@L["In Google Maps, right-click the school and copy the numbers"]" /></MudItem>
+                    <MudItem xs="6" sm="3"><MudNumericField @bind-Value="_zone.RadiusMeters" Label="@L["Radius (metres)"]" Min="20" Max="2000" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+                    <MudItem xs="6" sm="3"><MudSwitch @bind-Value="_zone.IsActive" Label="@L["Active"]" Color="Color.Primary" /></MudItem>
+                    <MudItem xs="12" Class="d-flex flex-wrap gap-2">
+                        <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.MyLocation" Disabled="_busy" OnClick="UseMyLocation">@L["Use my current location"]</MudButton>
+                        @if (TryParseCoords(_coords, out var zlat, out var zlng))
+                        {
+                            <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.Map" Href="@MapUrl(zlat, zlng)" Target="_blank">@L["View on map"]</MudButton>
+                        }
+                        <MudSpacer />
+                        @if (_zone.Id != 0) { <MudButton Variant="Variant.Text" OnClick="NewZone">@L["Cancel"]</MudButton> }
+                        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Save" OnClick="SaveZone">@L["Save"]</MudButton>
+                    </MudItem>
+                </MudGrid>
+                <MudAlert Severity="Severity.Info" Class="mt-3">@L["CHECKIN_ZONE_HELP"]</MudAlert>
+            </MudPaper>
+            <MudTable Items="_zones" Dense="true" Hover="true" Elevation="1" Breakpoint="Breakpoint.Sm">
+                <HeaderContent><MudTh>@L["Zone name"]</MudTh><MudTh>@L["Location (latitude, longitude)"]</MudTh><MudTh>@L["Radius (metres)"]</MudTh><MudTh>@L["Status"]</MudTh><MudTh></MudTh></HeaderContent>
+                <RowTemplate>
+                    <MudTd DataLabel="@L["Zone name"]"><b>@context.Name</b></MudTd>
+                    <MudTd DataLabel="@L["Location (latitude, longitude)"]"><a href="@MapUrl(context.Latitude, context.Longitude)" target="_blank">@Coords(context.Latitude, context.Longitude)</a></MudTd>
+                    <MudTd DataLabel="@L["Radius (metres)"]">@context.RadiusMeters m</MudTd>
+                    <MudTd DataLabel="@L["Status"]"><StatusChip Text="@(context.IsActive ? L["Active"] : L["Inactive"])" Color="@(context.IsActive ? Color.Success : Color.Default)" /></MudTd>
+                    <MudTd Style="white-space:nowrap">
+                        <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" OnClick="@(() => EditZone(context))" />
+                        <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" Color="Color.Error" OnClick="@(() => DeleteZone(context))" />
+                    </MudTd>
+                </RowTemplate>
+                <NoRecordsContent>@L["No zone yet. Teachers cannot check in until you add one."]</NoRecordsContent>
+            </MudTable>
+        </MudTabPanel>
+    </MudTabs>
+}
+
+<MudDialog @bind-Visible="_showOut" Options="new DialogOptions { MaxWidth = MaxWidth.ExtraSmall, FullWidth = true }">
+    <TitleContent>@L["Set check-out time"]</TitleContent>
+    <DialogContent>
+        @if (_outFor != null)
+        {
+            <MudText Class="mb-2">@_outFor.Teacher?.Display · @L["Check in"] @L.DateTimeText(_outFor.CheckInAt)</MudText>
+            <MudTimePicker @bind-Time="_outTime" Label="@L["Check out"]" Variant="Variant.Outlined" Margin="Margin.Dense" AmPm="false" />
+            <MudTextField @bind-Value="_outNote" Label="@L["Note"]" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mt-2" />
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="@(() => _showOut = false)">@L["Cancel"]</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveOut">@L["Save"]</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private Task<AuthenticationState> Auth { get; set; } = default!;
+
+    private class JsPosition { public double Latitude { get; set; } public double Longitude { get; set; } public double Accuracy { get; set; } public string? Error { get; set; } }
+
+    private bool _isAdmin, _busy;
+    private int? _myTeacherId;
+    private TeacherCheckIn? _open;
+    private string? _error;
+    private List<TeacherCheckIn> _mine = new(), _log = new();
+    private List<Teacher> _teachers = new();
+    private List<CheckInZone> _zones = new();
+    private string _month = DateTime.Today.ToString("yyyy-MM");
+    private int? _teacherFilter;
+    private CheckInZone _zone = new();
+    private string _coords = "";
+    private bool _showOut;
+    private TeacherCheckIn? _outFor;
+    private TimeSpan? _outTime;
+    private string _outNote = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        var user = (await Auth).User;
+        _isAdmin = user.IsInRole(Roles.Admin);
+        _myTeacherId = user.TeacherId();
+        await LoadMine();
+        if (_isAdmin)
+        {
+            await using var db = await DbFactory.CreateDbContextAsync();
+            _teachers = await db.Teachers.Where(t => t.IsActive).OrderBy(t => t.FullName).ToListAsync();
+            await LoadZones();
+            await LoadLog();
+        }
+    }
+
+    private (DateTime start, DateTime end) Range()
+    {
+        if (!DateTime.TryParseExact(_month, "yyyy-MM", null, System.Globalization.DateTimeStyles.None, out var start))
+            start = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1);
+        return (start, start.AddMonths(1));
+    }
+
+    private async Task LoadMine()
+    {
+        if (_myTeacherId is not int id) return;
+        _open = await CheckIns.OpenSessionAsync(id);
+        var start = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1);
+        await using var db = await DbFactory.CreateDbContextAsync();
+        _mine = await db.TeacherCheckIns.Where(c => c.TeacherId == id && c.CheckInAt >= start)
+            .OrderByDescending(c => c.CheckInAt).ToListAsync();
+    }
+
+    private async Task LoadLog()
+    {
+        var (start, end) = Range();
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var q = db.TeacherCheckIns.Include(c => c.Teacher).Include(c => c.Zone).Where(c => c.CheckInAt >= start && c.CheckInAt < end);
+        if (_teacherFilter is int t) q = q.Where(c => c.TeacherId == t);
+        _log = await q.OrderByDescending(c => c.CheckInAt).ToListAsync();
+    }
+
+    private async Task LoadZones()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        _zones = await db.CheckInZones.OrderBy(z => z.Name).ToListAsync();
+    }
+
+    private async Task<GeoPosition?> GetPosition()
+    {
+        JsPosition p;
+        try { p = await JS.InvokeAsync<JsPosition>("blis.getLocation", TimeSpan.FromSeconds(40)); }
+        catch { p = new JsPosition { Error = "unavailable" }; }
+        if (p.Error != null)
+        {
+            _error = p.Error switch
+            {
+                "denied" => L["LOCATION_DENIED_HELP"],
+                "timeout" => L["Could not get your location in time. Please try again (outside or near a window helps)."],
+                "unsupported" => L["This browser cannot share location. Please use Chrome or Safari on your phone."],
+                _ => L["Could not get your location. Please turn on Location (GPS) and try again."]
+            };
+            return null;
+        }
+        return new GeoPosition(p.Latitude, p.Longitude, p.Accuracy);
+    }
+
+    private async Task Do(bool checkIn)
+    {
+        if (_myTeacherId is not int id || _busy) return;
+        _busy = true; _error = null;
+        StateHasChanged();
+        try
+        {
+            var pos = await GetPosition();
+            if (pos == null) return;
+            var r = checkIn ? await CheckIns.CheckInAsync(id, pos) : await CheckIns.CheckOutAsync(id, pos);
+            if (r.Ok)
+            {
+                Snackbar.Add($"{(checkIn ? L["Checked in"] : L["Checked out"])} · {r.Zone!.Name} ({r.Distance:0} m)", Severity.Success);
+            }
+            else
+            {
+                _error = r.Message switch
+                {
+                    "NO_ZONE" => L["The school zone has not been set yet. Please ask the admin."],
+                    "OUTSIDE_ZONE" => string.Format(L["OUTSIDE_ZONE_MSG"], r.Distance.ToString("0"), r.Zone!.Name, r.Zone.RadiusMeters, pos.Accuracy.ToString("0")),
+                    "ALREADY_IN" => L["You are already checked in."],
+                    "NOT_IN" => L["You have not checked in yet today."],
+                    _ => r.Message
+                };
+            }
+            await LoadMine();
+        }
+        finally { _busy = false; }
+    }
+
+    private static string StatusText(TeacherCheckIn c, LangService L) =>
+        c.CheckOutAt == null
+            ? (c.CheckInAt.Date == DateTime.Today ? L["Teaching now"] : L["Forgot to check out"])
+            : c.ManualCheckOut ? L["Fixed by admin"] : L["Done"];
+    private string StatusText(TeacherCheckIn c) => StatusText(c, L);
+    private static Color StatusColor(TeacherCheckIn c) =>
+        c.CheckOutAt == null ? (c.CheckInAt.Date == DateTime.Today ? Color.Success : Color.Error) : c.ManualCheckOut ? Color.Warning : Color.Default;
+
+    private static string Coords(double lat, double lng) =>
+        string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{lat:0.000000}, {lng:0.000000}");
+    private static string MapUrl(double lat, double lng) => "https://www.google.com/maps?q=" + Coords(lat, lng).Replace(" ", "");
+
+    private static bool TryParseCoords(string? s, out double lat, out double lng)
+    {
+        lat = lng = 0;
+        var parts = (s ?? "").Split(new[] { ',', ' ', ';' }, StringSplitOptions.RemoveEmptyEntries);
+        var ci = System.Globalization.CultureInfo.InvariantCulture;
+        return parts.Length == 2
+               && double.TryParse(parts[0], System.Globalization.NumberStyles.Float, ci, out lat)
+               && double.TryParse(parts[1], System.Globalization.NumberStyles.Float, ci, out lng)
+               && lat is >= -90 and <= 90 && lng is >= -180 and <= 180;
+    }
+
+    private void NewZone() { _zone = new CheckInZone(); _coords = ""; }
+    private void EditZone(CheckInZone z)
+    {
+        _zone = new CheckInZone { Id = z.Id, Name = z.Name, Latitude = z.Latitude, Longitude = z.Longitude, RadiusMeters = z.RadiusMeters, IsActive = z.IsActive };
+        _coords = Coords(z.Latitude, z.Longitude);
+    }
+
+    private async Task UseMyLocation()
+    {
+        _busy = true; _error = null;
+        try
+        {
+            var pos = await GetPosition();
+            if (pos == null) { Snackbar.Add(_error!, Severity.Error); _error = null; return; }
+            _coords = Coords(pos.Latitude, pos.Longitude);
+            Snackbar.Add($"{L["Location found"]} (±{pos.Accuracy:0} m)", Severity.Success);
+        }
+        finally { _busy = false; }
+    }
+
+    private async Task SaveZone()
+    {
+        if (string.IsNullOrWhiteSpace(_zone.Name) || !TryParseCoords(_coords, out var lat, out var lng) || _zone.RadiusMeters < 20)
+        {
+            Snackbar.Add(L["Please fill in the required fields"], Severity.Warning);
+            return;
+        }
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var z = _zone.Id == 0 ? db.CheckInZones.Add(new CheckInZone()).Entity : (await db.CheckInZones.FindAsync(_zone.Id))!;
+        z.Name = _zone.Name.Trim(); z.Latitude = lat; z.Longitude = lng; z.RadiusMeters = _zone.RadiusMeters; z.IsActive = _zone.IsActive;
+        await db.SaveChangesAsync();
+        Snackbar.Add(L["Saved"], Severity.Success);
+        NewZone();
+        await LoadZones();
+    }
+
+    private async Task DeleteZone(CheckInZone z)
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        if (await db.TeacherCheckIns.AnyAsync(c => c.ZoneId == z.Id))
+        {
+            // Keep history: just turn the zone off
+            var e = (await db.CheckInZones.FindAsync(z.Id))!;
+            e.IsActive = false;
+        }
+        else db.CheckInZones.Remove((await db.CheckInZones.FindAsync(z.Id))!);
+        await db.SaveChangesAsync();
+        await LoadZones();
+    }
+
+    private void EditOut(TeacherCheckIn c)
+    {
+        _outFor = c;
+        _outTime = (c.CheckOutAt ?? c.CheckInAt.AddHours(1)).TimeOfDay;
+        _outNote = c.Note;
+        _showOut = true;
+    }
+
+    private async Task SaveOut()
+    {
+        if (_outFor == null || _outTime == null) return;
+        try
+        {
+            await CheckIns.SetCheckOutAsync(_outFor.Id, _outFor.CheckInAt.Date + _outTime.Value, _outNote);
+            _showOut = false;
+            Snackbar.Add(L["Saved"], Severity.Success);
+            await LoadLog();
+            await LoadMine();
+        }
+        catch (InvalidOperationException)
+        {
+            Snackbar.Add(L["Check-out must be after check-in"], Severity.Warning);
+        }
+    }
+
+    private async Task Delete(TeacherCheckIn c)
+    {
+        await CheckIns.DeleteAsync(c.Id);
+        await LoadLog();
+        await LoadMine();
+    }
+}

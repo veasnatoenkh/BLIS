@@ -85,6 +85,7 @@ builder.Services.AddScoped<DriveExportService>();
 builder.Services.AddScoped<NotificationService>();
 builder.Services.AddScoped<BackupService>();
 builder.Services.AddScoped<RankingService>();
+builder.Services.AddScoped<CheckInService>();
 builder.Services.AddSingleton<QrService>();
 builder.Services.AddSingleton<FileStorageService>();
 builder.Services.AddHostedService<SchedulerService>();

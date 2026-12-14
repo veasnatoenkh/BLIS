@@ -92,3 +92,6 @@ html, body { font-family: 'Kantumruy Pro', 'Segoe UI', Roboto, sans-serif; }
     .slip img[alt=KHQR] { width: 38mm !important; }
     .slip, .slip * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
+
+/* Teacher check-in */
+.checkin-btn { min-width: 220px; min-height: 64px; font-size: 1.2rem !important; border-radius: 32px !important; }

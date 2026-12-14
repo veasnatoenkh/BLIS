@@ -254,6 +254,34 @@ namespace BLIS.Web.Data.Migrations
                     b.ToTable("AuditLogs");
                 });
 
+            modelBuilder.Entity("BLIS.Web.Data.CheckInZone", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<double>("Latitude")
+                        .HasColumnType("REAL");
+
+                    b.Property<double>("Longitude")
+                        .HasColumnType("REAL");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("RadiusMeters")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("CheckInZones");
+                });
+
             modelBuilder.Entity("BLIS.Web.Data.Course", b =>
                 {
                     b.Property<int>("Id")
@@ -1123,6 +1151,72 @@ namespace BLIS.Web.Data.Migrations
                     b.ToTable("Teachers");
                 });
 
+            modelBuilder.Entity("BLIS.Web.Data.TeacherCheckIn", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("CheckInAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("CheckOutAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<decimal>("Hours")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("TEXT");
+
+                    b.Property<double>("InAccuracy")
+                        .HasColumnType("REAL");
+
+                    b.Property<double>("InDistance")
+                        .HasColumnType("REAL");
+
+                    b.Property<double>("InLatitude")
+                        .HasColumnType("REAL");
+
+                    b.Property<double>("InLongitude")
+                        .HasColumnType("REAL");
+
+                    b.Property<bool>("ManualCheckOut")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Note")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("TEXT");
+
+                    b.Property<double?>("OutAccuracy")
+                        .HasColumnType("REAL");
+
+                    b.Property<double?>("OutDistance")
+                        .HasColumnType("REAL");
+
+                    b.Property<double?>("OutLatitude")
+                        .HasColumnType("REAL");
+
+                    b.Property<double?>("OutLongitude")
+                        .HasColumnType("REAL");
+
+                    b.Property<int>("TeacherId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("TeachingLogId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("ZoneId")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ZoneId");
+
+                    b.HasIndex("TeacherId", "CheckInAt");
+
+                    b.ToTable("TeacherCheckIns");
+                });
+
             modelBuilder.Entity("BLIS.Web.Data.TeachingLog", b =>
                 {
                     b.Property<int>("Id")
@@ -1582,6 +1676,23 @@ namespace BLIS.Web.Data.Migrations
                     b.Navigation("Student");
 
                     b.Navigation("ToClass");
+                });
+
+            modelBuilder.Entity("BLIS.Web.Data.TeacherCheckIn", b =>
+                {
+                    b.HasOne("BLIS.Web.Data.Teacher", "Teacher")
+                        .WithMany()
+                        .HasForeignKey("TeacherId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("BLIS.Web.Data.CheckInZone", "Zone")
+                        .WithMany()
+                        .HasForeignKey("ZoneId");
+
+                    b.Navigation("Teacher");
+
+                    b.Navigation("Zone");
                 });
 
             modelBuilder.Entity("BLIS.Web.Data.TeachingLog", b =>

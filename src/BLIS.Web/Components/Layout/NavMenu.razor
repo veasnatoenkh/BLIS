@@ -1,5 +1,6 @@
 <MudNavMenu Bordered="false" Rounded="true" Margin="Margin.Dense" Color="Color.Primary" Class="pa-2">
     <MudNavLink Href="/" Match="NavLinkMatch.All" Icon="@Icons.Material.Filled.Dashboard">@L["Dashboard"]</MudNavLink>
+    <MudNavLink Href="/checkin" Icon="@Icons.Material.Filled.PinDrop">@L["Teacher check-in"]</MudNavLink>
 
     <AuthorizeView Roles="@Roles.Admin">
         <MudText Typo="Typo.overline" Class="nav-section">@L["Students"]</MudText>
