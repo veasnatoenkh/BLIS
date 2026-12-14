@@ -186,6 +186,12 @@ else if (!_isAdmin)
         var user = (await Auth).User;
         _isAdmin = user.IsInRole(Roles.Admin);
         _myTeacherId = user.TeacherId();
+        if (_myTeacherId == null && user.Identity?.Name is string name)
+        {
+            // The sign-in cookie may be older than the link to a teacher: read it from the database.
+            await using var udb = await DbFactory.CreateDbContextAsync();
+            _myTeacherId = await udb.Users.Where(u => u.UserName == name).Select(u => u.TeacherId).FirstOrDefaultAsync();
+        }
         await LoadMine();
         if (_isAdmin)
         {
