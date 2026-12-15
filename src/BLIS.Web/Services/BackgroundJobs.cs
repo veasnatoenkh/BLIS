@@ -130,6 +130,13 @@ public class NotificationService(IDbContextFactory<AppDbContext> factory, Telegr
                $"វគ្គសិក្សា: {TelegramService.Esc(course)}";
     }
 
+    public const string TagUnpaid = "#សិស្សមិនទាន់បង់ប្រាក់";
+
+    public static string UnpaidText(string name, Gender g, DateTime? dob, string phone, string phone2, string course, string month, decimal balance, DateTime dueDate)
+        => Lines(TagUnpaid, name, g, dob, phone, phone2, course) +
+           $"\nបង់សម្រាប់ខែ: {TelegramService.Esc(month)}\nទឹកប្រាក់: <b>${balance:#,##0.00}</b>" +
+           $"\nថ្ងៃកំណត់បង់: {dueDate:dd/MM/yyyy}" + (dueDate < DateTime.Today ? " ⚠️ ហួសកំណត់" : "");
+
     public static string NewStudentText(string name, Gender g, DateTime? dob, string phone, string phone2, string course)
         => Lines(TagNewStudent, name, g, dob, phone, phone2, course);
 
@@ -165,6 +172,7 @@ public class NotificationService(IDbContextFactory<AppDbContext> factory, Telegr
     }
 
     /// <summary>Fees due within N days (or overdue) with a remaining balance; sent once per day.</summary>
+    /// <summary>Daily #សិស្សមិនទាន់បង់ប្រាក់: one block per unpaid fee due within N days or overdue (sent once per day).</summary>
     public async Task FeeRemindersAsync()
     {
         if (!await settings.GetBoolAsync(SettingsService.TelegramNotifyFees, true)) return;
@@ -173,13 +181,28 @@ public class NotificationService(IDbContextFactory<AppDbContext> factory, Telegr
         var key = DateTime.Today.ToString("yyyyMMdd");
         if (await AlreadySent(db, "fees", key)) return;
         var limit = DateTime.Today.AddDays(days);
-        var fees = await db.Fees.Include(f => f.Student).Include(f => f.Payments).Where(f => f.DueDate <= limit).ToListAsync();
-        var due = fees.Where(f => f.Balance > 0).OrderBy(f => f.DueDate).ToList();
+        var fees = await db.Fees.Include(f => f.Student).Include(f => f.Course).Include(f => f.Payments).Where(f => f.DueDate <= limit).ToListAsync();
+        var due = fees.Where(f => f.Balance > 0 && f.Student != null).OrderBy(f => f.DueDate).ThenBy(f => f.Student!.StudentCode).ToList();
         if (due.Count == 0) return;
-        var lines = due.Take(40).Select(f =>
-            $"• {TelegramService.Esc(f.Student?.Display)} — {TelegramService.Esc(f.Description)}: <b>${f.Balance:#,##0.00}</b> ({(f.DueDate < DateTime.Today ? "ហួសកំណត់" : "ផុតកំណត់")} {f.DueDate:dd/MM})");
-        var more = due.Count > 40 ? $"\n… +{due.Count - 40}" : "";
-        var (ok, _) = await telegram.SendMessageAsync($"💰 <b>រំលឹកថ្លៃសិក្សា / Fee reminders</b>\nសរុប: ${due.Sum(f => f.Balance):#,##0.00}\n\n{string.Join("\n", lines)}{more}");
+        var ids = due.Select(f => f.StudentId).Distinct().ToList();
+        var courses = (await db.CourseEnrollments.AsNoTracking().Include(e => e.Course).Where(e => ids.Contains(e.StudentId)).ToListAsync())
+            .GroupBy(e => e.StudentId).ToDictionary(g => g.Key, g => g.OrderByDescending(e => e.Id).First().Course);
+        var blocks = due.Select(f =>
+        {
+            var s = f.Student!;
+            return UnpaidText(Name(s.NameKh, s.LastName, s.FirstName), s.Gender, s.DateOfBirth, s.ParentPhone, s.ParentPhone2,
+                CourseText(f.Course ?? courses.GetValueOrDefault(s.Id), s.StudyTime), PaidMonth(f), f.Balance, f.DueDate);
+        }).ToList();
+        // Telegram allows 4096 characters per message: put as many students as fit in each message.
+        var ok = true;
+        var sb = new System.Text.StringBuilder();
+        foreach (var b in blocks)
+        {
+            if (sb.Length > 0 && sb.Length + b.Length + 2 > 3800) { ok &= (await telegram.SendMessageAsync(sb.ToString())).ok; sb.Clear(); }
+            if (sb.Length > 0) sb.Append("\n\n");
+            sb.Append(b);
+        }
+        if (sb.Length > 0) ok &= (await telegram.SendMessageAsync(sb.ToString())).ok;
         if (ok)
         {
             db.NotificationLogs.Add(new NotificationLog { Kind = "fees", RefKey = key });
