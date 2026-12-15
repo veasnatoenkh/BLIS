@@ -208,7 +208,7 @@ public static class Translations
         ["Current password"] = "ពាក្យសម្ងាត់បច្ចុប្បន្ន",
         ["DRIVE_HELP"] = "របៀបភ្ជាប់ Google Drive (ធ្វើតែម្ដង)៖\n១. ចូល console.cloud.google.com បង្កើត project ហើយបើក (Enable) Google Drive API។\n២. OAuth consent screen៖ ជ្រើស External ដាក់ email របស់អ្នកជា Test user។\n៣. Credentials → Create credentials → OAuth client ID → Web application។ បន្ថែម Redirect URI ខាងក្រោម។\n៤. ចម្លង Client ID និង Client secret មកដាក់ទីនេះ ហើយចុច \"រក្សាទុក និងភ្ជាប់ Google Drive\" រួច Allow។\n៥. (ស្រេចចិត្ត) បង្កើតថតក្នុង Drive ហើយចម្លង ID ពីតំណថតមកដាក់។",
         ["Daily export"] = "នាំចេញរាល់ថ្ងៃ",
-        ["Daily fee due reminders"] = "រំលឹកថ្លៃសិក្សាដល់កំណត់រាល់ថ្ងៃ",
+        ["Daily fee due reminders"] = "រំលឹកសិស្សមិនទាន់បង់ប្រាក់រាល់ថ្ងៃ (#សិស្សមិនទាន់បង់ប្រាក់)",
         ["Daily jobs run after (hour 0-23)"] = "ការងារប្រចាំថ្ងៃដំណើរការក្រោយម៉ោង (០-២៣)",
         ["Daily records and summary for the period"] = "កំណត់ត្រាប្រចាំថ្ងៃ និងសង្ខេប",
         ["Dark mode"] = "ផ្ទៃងងឹត",
