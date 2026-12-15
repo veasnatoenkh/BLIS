@@ -67,6 +67,13 @@
         <MudTd DataLabel="@L["Status"]"><StatusChip Text="@L.E(context.Status)" Color="@(context.Status == StudentStatus.Active ? Color.Success : Color.Default)" /></MudTd>
         <MudTd>
             <AuthorizeView Roles="@Roles.Admin" Context="auth">
+                <MudMenu Icon="@Icons.Material.Filled.PersonOff" Size="Size.Small" Dense="true" title="@L["Change status"]"
+                         AnchorOrigin="Origin.BottomRight" TransformOrigin="Origin.TopRight">
+                    @foreach (var st in Enum.GetValues<StudentStatus>())
+                    {
+                        <MudMenuItem Disabled="@(st == context.Status)" OnClick="@(() => SetStatus(context, st))">@L.E(st)</MudMenuItem>
+                    }
+                </MudMenu>
                 <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" OnClick="@(() => Edit(context))" />
                 <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" Color="Color.Error" OnClick="@(() => Delete(context))" />
             </AuthorizeView>
@@ -174,11 +181,36 @@
         var isNew = _edit.Id == 0;
         if (isNew) db.Students.Add(_edit);
         else db.Students.Update(_edit);
+        if (!isNew) await CloseEnrollmentsAsync(db, _edit.Id, _edit.Status);
         await db.SaveChangesAsync();
         if (isNew) await Notify.NewStudentAsync(_edit);
         _show = false;
         Snackbar.Add(L["Saved"], Severity.Success);
         await Load();
+    }
+
+    /// <summary>Quick status change from the list (e.g. mark a student as dropped) without opening the full form.</summary>
+    private async Task SetStatus(Student s, StudentStatus status)
+    {
+        if (status != StudentStatus.Active &&
+            await Dialogs.ShowMessageBox(L["Change status"], $"{s.Display} → {L.E(status)}?", yesText: L["Save"], cancelText: L["Cancel"]) != true) return;
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var student = await db.Students.FindAsync(s.Id);
+        if (student == null) return;
+        student.Status = status;
+        await CloseEnrollmentsAsync(db, student.Id, status);
+        await db.SaveChangesAsync();
+        Snackbar.Add($"{L["Saved"]}: {student.StudentCode} → {L.E(status)}", Severity.Success);
+        await Load();
+    }
+
+    /// <summary>A student who is no longer active leaves their running courses, so they drop out of attendance lists.</summary>
+    private static async Task CloseEnrollmentsAsync(AppDbContext db, int studentId, StudentStatus status)
+    {
+        if (status == StudentStatus.Active) return;
+        var target = status == StudentStatus.Graduated ? EnrollmentStatus.Completed : EnrollmentStatus.Dropped;
+        foreach (var e in await db.CourseEnrollments.Where(e => e.StudentId == studentId && e.Status == EnrollmentStatus.Active).ToListAsync())
+            e.Status = target;
     }
 
     private async Task Delete(Student s)
