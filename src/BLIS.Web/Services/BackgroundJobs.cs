@@ -56,12 +56,86 @@ public class BackupService(IDbContextFactory<AppDbContext> factory, IConfigurati
 /// <summary>Business notifications to Telegram (enrollments, absences, fee reminders).</summary>
 public class NotificationService(IDbContextFactory<AppDbContext> factory, TelegramService telegram, SettingsService settings)
 {
+    public const string TagNewStudent = "#សិស្សចុះឈ្មោះថ្មី";
+    public const string TagPayment = "#សិស្សបង់ប្រាក់";
+
+    /// <summary>New registration (public form or office form). Course is loaded if only its id is set.</summary>
     public async Task NewApplicationAsync(EnrollmentApplication a)
     {
         if (!await settings.GetBoolAsync(SettingsService.TelegramNotifyEnrollment, true)) return;
-        await telegram.SendMessageAsync(
-            $"📝 <b>ពាក្យចុះឈ្មោះថ្មី / New application</b>\n👤 {TelegramService.Esc(a.NameKh)} {TelegramService.Esc(a.LastName + " " + a.FirstName)}\n📞 {TelegramService.Esc(a.Phone)} / {TelegramService.Esc(a.ParentPhone)}\n🕒 {a.AppliedAt:dd/MM/yyyy HH:mm}");
+        var course = a.Course;
+        if (course == null && a.CourseId != null)
+        {
+            await using var db = await factory.CreateDbContextAsync();
+            course = await db.Courses.AsNoTracking().FirstOrDefaultAsync(c => c.Id == a.CourseId);
+        }
+        await telegram.SendMessageAsync(NewStudentText(Name(a.NameKh, a.LastName, a.FirstName), a.Gender, a.DateOfBirth,
+            a.ParentPhone, a.ParentPhone2, CourseText(course, a.StudyTime)));
     }
+
+    /// <summary>Student added directly on the Students page (no application).</summary>
+    public async Task NewStudentAsync(Student s)
+    {
+        if (!await settings.GetBoolAsync(SettingsService.TelegramNotifyEnrollment, true)) return;
+        await using var db = await factory.CreateDbContextAsync();
+        var course = await db.CourseEnrollments.AsNoTracking().Where(e => e.StudentId == s.Id)
+            .OrderByDescending(e => e.Id).Select(e => e.Course).FirstOrDefaultAsync();
+        await telegram.SendMessageAsync(NewStudentText(Name(s.NameKh, s.LastName, s.FirstName), s.Gender, s.DateOfBirth,
+            s.ParentPhone, s.ParentPhone2, CourseText(course, s.StudyTime)));
+    }
+
+    /// <summary>A payment was recorded (fees page or enrollment).</summary>
+    public async Task PaymentAsync(int paymentId)
+    {
+        if (!await settings.GetBoolAsync(SettingsService.TelegramNotifyPayment, true)) return;
+        await using var db = await factory.CreateDbContextAsync();
+        var p = await db.Payments.AsNoTracking().Include(x => x.Fee!).ThenInclude(f => f.Student)
+            .Include(x => x.Fee!).ThenInclude(f => f.Course).FirstOrDefaultAsync(x => x.Id == paymentId);
+        var s = p?.Fee?.Student;
+        if (p == null || s == null) return;
+        var course = p.Fee!.Course ?? await db.CourseEnrollments.AsNoTracking().Where(e => e.StudentId == s.Id)
+            .OrderByDescending(e => e.Id).Select(e => e.Course).FirstOrDefaultAsync();
+        await telegram.SendMessageAsync(PaymentText(Name(s.NameKh, s.LastName, s.FirstName), s.Gender, s.DateOfBirth,
+            s.ParentPhone, s.ParentPhone2, CourseText(course, s.StudyTime), PaidMonth(p.Fee), p.Amount));
+    }
+
+    private static string Name(string kh, string last, string first)
+    {
+        var latin = $"{last} {first}".Trim();
+        return string.IsNullOrWhiteSpace(kh) ? latin : (latin.Length > 0 ? $"{kh} ({latin})" : kh);
+    }
+
+    private static string CourseText(Course? c, string studyTime)
+    {
+        var name = c == null ? "" : (string.IsNullOrWhiteSpace(c.NameKh) ? c.Name : c.NameKh);
+        if (!string.IsNullOrWhiteSpace(studyTime)) name = name.Length > 0 ? $"{name} ({studyTime})" : studyTime;
+        return name.Length > 0 ? name : "-";
+    }
+
+    /// <summary>The month a fee is for: the "MM/yyyy" in its description (monthly courses), otherwise its due month.</summary>
+    public static string PaidMonth(Fee f)
+    {
+        var m = System.Text.RegularExpressions.Regex.Match(f.Description ?? "", @"\b(0?[1-9]|1[0-2])/(\d{4})\b");
+        return m.Success ? $"{int.Parse(m.Groups[1].Value):00}/{m.Groups[2].Value}" : f.DueDate.ToString("MM/yyyy");
+    }
+
+    private static string Lines(string tag, string name, Gender g, DateTime? dob, string phone, string phone2, string course)
+    {
+        var phones = string.Join(" / ", new[] { phone, phone2 }.Where(x => !string.IsNullOrWhiteSpace(x)));
+        return $"{tag}\n" +
+               $"ឈ្មោះ: <b>{TelegramService.Esc(name)}</b>\n" +
+               $"ភេទ: {(g == Gender.Female ? "ស្រី" : "ប្រុស")}\n" +
+               $"ថ្ងៃខែឆ្នាំកំណើត: {(dob is { } d ? d.ToString("dd/MM/yyyy") : "-")}\n" +
+               $"លេខទូរសព្ទ័អាណាព្យាបាល: {TelegramService.Esc(phones.Length > 0 ? phones : "-")}\n" +
+               $"វគ្គសិក្សា: {TelegramService.Esc(course)}";
+    }
+
+    public static string NewStudentText(string name, Gender g, DateTime? dob, string phone, string phone2, string course)
+        => Lines(TagNewStudent, name, g, dob, phone, phone2, course);
+
+    public static string PaymentText(string name, Gender g, DateTime? dob, string phone, string phone2, string course, string month, decimal amount)
+        => Lines(TagPayment, name, g, dob, phone, phone2, course) +
+           $"\nបង់សម្រាប់ខែ: {TelegramService.Esc(month)}\nទឹកប្រាក់: <b>${amount:#,##0.00}</b>";
 
     private async Task<bool> AlreadySent(AppDbContext db, string kind, string key)
         => await db.NotificationLogs.AnyAsync(n => n.Kind == kind && n.RefKey == key);

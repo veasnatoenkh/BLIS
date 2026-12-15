@@ -1,5 +1,6 @@
 @page "/fees"
 @attribute [Authorize(Roles = Roles.Admin)]
+@inject NotificationService Notify
 @inject IDbContextFactory<AppDbContext> DbFactory
 @inject ISnackbar Snackbar
 @inject IDialogService Dialogs
@@ -220,6 +221,7 @@
         await db.SaveChangesAsync();
         _showPay = false;
         Snackbar.Add($"{L["Payment saved"]}: {p.ReceiptNo}", Severity.Success);
+        await Notify.PaymentAsync(p.Id);
         await Load();
         await Browser.OpenAsync($"/print/receipt/{p.Id}");
     }

@@ -1,4 +1,5 @@
 @page "/students"
+@inject NotificationService Notify
 @inject IDbContextFactory<AppDbContext> DbFactory
 @inject ISnackbar Snackbar
 @inject IDialogService Dialogs
@@ -138,9 +139,11 @@
             Snackbar.Add(L["Student code already exists"], Severity.Warning);
             return;
         }
-        if (_edit.Id == 0) db.Students.Add(_edit);
+        var isNew = _edit.Id == 0;
+        if (isNew) db.Students.Add(_edit);
         else db.Students.Update(_edit);
         await db.SaveChangesAsync();
+        if (isNew) await Notify.NewStudentAsync(_edit);
         _show = false;
         Snackbar.Add(L["Saved"], Severity.Success);
         await Load();

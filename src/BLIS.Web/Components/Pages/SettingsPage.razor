@@ -49,6 +49,7 @@ else
                     <MudItem xs="12" sm="7"><MudTextField @bind-Value="_s[SettingsService.TelegramToken]" Label="Bot token" InputType="InputType.Password" Variant="Variant.Outlined" Margin="Margin.Dense" HelperText="@L["From @BotFather"]" /></MudItem>
                     <MudItem xs="12" sm="5"><MudTextField @bind-Value="_s[SettingsService.TelegramChatId]" Label="Chat ID" Variant="Variant.Outlined" Margin="Margin.Dense" HelperText="@L["Group chat id, usually starts with -100"]" /></MudItem>
                     <MudItem xs="12" sm="6"><MudSwitch T="bool" Value="B(SettingsService.TelegramNotifyEnrollment)" ValueChanged="@(v => SetB(SettingsService.TelegramNotifyEnrollment, v))" Label="@L["Notify new enrollment applications"]" Color="Color.Primary" /></MudItem>
+                    <MudItem xs="12" sm="6"><MudSwitch T="bool" Value="B(SettingsService.TelegramNotifyPayment)" ValueChanged="@(v => SetB(SettingsService.TelegramNotifyPayment, v))" Label="@L["Notify student payments"]" Color="Color.Primary" /></MudItem>
                     <MudItem xs="12" sm="6"><MudSwitch T="bool" Value="B(SettingsService.TelegramNotifyAbsence)" ValueChanged="@(v => SetB(SettingsService.TelegramNotifyAbsence, v))" Label="@L["Notify repeated absences"]" Color="Color.Primary" /></MudItem>
                     <MudItem xs="12" sm="6"><MudSwitch T="bool" Value="B(SettingsService.TelegramNotifyFees)" ValueChanged="@(v => SetB(SettingsService.TelegramNotifyFees, v))" Label="@L["Daily fee due reminders"]" Color="Color.Primary" /></MudItem>
                     <MudItem xs="6" sm="3"><MudTextField @bind-Value="_s[SettingsService.AbsenceThreshold]" Label="@L["Absences in 7 days to alert"]" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
@@ -110,7 +111,7 @@ Redirect URI: @($"{Nav.BaseUri}google/callback")</MudAlert>
     private static readonly string[] Keys =
     {
         SettingsService.SchoolName, SettingsService.SchoolNameKh, SettingsService.SchoolAddress, SettingsService.SchoolPhone, SettingsService.SchoolLogo, SettingsService.PaymentQr,
-        SettingsService.TelegramToken, SettingsService.TelegramChatId, SettingsService.TelegramNotifyEnrollment, SettingsService.TelegramNotifyAbsence,
+        SettingsService.TelegramToken, SettingsService.TelegramChatId, SettingsService.TelegramNotifyEnrollment, SettingsService.TelegramNotifyPayment, SettingsService.TelegramNotifyAbsence,
         SettingsService.TelegramNotifyFees, SettingsService.AbsenceThreshold, SettingsService.FeeReminderDays,
         SettingsService.DriveClientId, SettingsService.DriveClientSecret, SettingsService.DriveFolderId, SettingsService.DriveDaily,
         SettingsService.DriveMonthly, SettingsService.DrivePostToTelegram, SettingsService.BackupDaily, SettingsService.BackupKeepDays, SettingsService.JobHour
@@ -126,7 +127,8 @@ Redirect URI: @($"{Nav.BaseUri}google/callback")</MudAlert>
     {
         var all = await Settings.GetAllAsync();
         _s = Keys.ToDictionary(k => k, k => all.GetValueOrDefault(k, ""));
-        if (string.IsNullOrEmpty(_s[SettingsService.DrivePostToTelegram])) _s[SettingsService.DrivePostToTelegram] = "true";
+        foreach (var k in new[] { SettingsService.DrivePostToTelegram, SettingsService.TelegramNotifyEnrollment, SettingsService.TelegramNotifyPayment })
+            if (string.IsNullOrEmpty(_s[k])) _s[k] = "true"; // these are on unless turned off
         _driveConnected = await Drive.IsConnectedAsync();
         _backups = Backup.List().ToList();
         if (DriveResult == "ok") Snackbar.Add(L["Google Drive connected"], Severity.Success);

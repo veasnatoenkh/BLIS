@@ -51,6 +51,7 @@ public class SettingsService(IDbContextFactory<AppDbContext> factory)
     public const string TelegramToken = "Telegram.BotToken";
     public const string TelegramChatId = "Telegram.ChatId";
     public const string TelegramNotifyEnrollment = "Telegram.NotifyEnrollment";
+    public const string TelegramNotifyPayment = "Telegram.NotifyPayment";
     public const string TelegramNotifyAbsence = "Telegram.NotifyAbsence";
     public const string TelegramNotifyFees = "Telegram.NotifyFees";
     public const string AbsenceThreshold = "Telegram.AbsenceThreshold";
