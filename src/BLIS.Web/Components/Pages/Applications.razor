@@ -155,6 +155,8 @@
         var code = await Numbers.NextStudentCodeAsync();
         var s = await Enroll(appId, code, _new.DesiredClassId, _new.CourseId, true, _new.Price, _new.PaidAmount, _new.PaymentMethod);
         if (s == null) return;
+        await Notify.NewApplicationAsync(_new);
+        if (_lastPaymentId is { } pid) await Notify.PaymentAsync(pid);
         _showNew = false;
         Snackbar.Add($"{L["Approved"]}: {s.StudentCode}", Severity.Success);
         await Browser.OpenAsync($"/print/enrollment/{appId}");
@@ -181,6 +183,7 @@
         if (_approve == null) return;
         var s = await Enroll(_approve.Id, _code, _classId, _courseId, _createFee, _price, _paid, _method);
         if (s == null) return;
+        if (_lastPaymentId is { } pid) await Notify.PaymentAsync(pid); // registration was already announced when the application came in
         _showApprove = false;
         Snackbar.Add($"{L["Approved"]}: {s.StudentCode}", Severity.Success);
         if (print) await Browser.OpenAsync($"/print/enrollment/{_approve.Id}");
@@ -188,8 +191,11 @@
     }
 
     /// <summary>Creates the student from an application, with course enrollment, tuition fee and first payment.</summary>
+    private int? _lastPaymentId;
+
     private async Task<Student?> Enroll(int appId, string code, int? classId, int? courseId, bool createFee, decimal price, decimal paid, PaymentMethod method)
     {
+        _lastPaymentId = null;
         await using var db = await DbFactory.CreateDbContextAsync();
         if (await db.Students.AnyAsync(s => s.StudentCode == code)) { Snackbar.Add(L["Student code already exists"], Severity.Warning); return null; }
         var a = await db.Applications.FindAsync(appId);
@@ -205,6 +211,7 @@
         };
         db.Students.Add(s);
         Course? course = courseId != null ? await db.Courses.FindAsync(courseId) : null;
+        Payment? payment = null;
         if (course != null) db.CourseEnrollments.Add(new CourseEnrollment { Student = s, CourseId = course.Id });
         if (createFee && price > 0)
         {
@@ -214,7 +221,8 @@
             if (paid > 0)
             {
                 var rc = await Numbers.NextReceiptNoAsync(db);
-                db.Payments.Add(new Payment { Fee = fee, Amount = Math.Min(paid, price), Method = method, ReceivedBy = Me.UserName, ReceiptNo = rc, Note = "Enrollment" });
+                payment = new Payment { Fee = fee, Amount = Math.Min(paid, price), Method = method, ReceivedBy = Me.UserName, ReceiptNo = rc, Note = "Enrollment" };
+                db.Payments.Add(payment);
                 a.ReceiptNo = rc;
             }
         }
@@ -234,6 +242,7 @@
         a.ReviewedAt = DateTime.Now;
         a.ReviewedBy = Me.UserName;
         await db.SaveChangesAsync();
+        _lastPaymentId = payment?.Id;
         return s;
     }
 
