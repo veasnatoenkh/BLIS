@@ -67,6 +67,13 @@
         <MudTd DataLabel="@L["Status"]"><StatusChip Text="@L.E(context.Status)" Color="@(context.Status == StudentStatus.Active ? Color.Success : Color.Default)" /></MudTd>
         <MudTd>
             <AuthorizeView Roles="@Roles.Admin" Context="auth">
+                <MudMenu Icon="@Icons.Material.Filled.PersonOff" Size="Size.Small" Dense="true" title="@L["Change status"]"
+                         AnchorOrigin="Origin.BottomRight" TransformOrigin="Origin.TopRight">
+                    @foreach (var st in Enum.GetValues<StudentStatus>())
+                    {
+                        <MudMenuItem Disabled="@(st == context.Status)" OnClick="@(() => SetStatus(context, st))">@L.E(st)</MudMenuItem>
+                    }
+                </MudMenu>
                 <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" OnClick="@(() => Edit(context))" />
                 <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" Color="Color.Error" OnClick="@(() => Delete(context))" />
             </AuthorizeView>
@@ -87,6 +94,34 @@
     </DialogActions>
 </MudDialog>
 
+<MudDialog @bind-Visible="_showPurge" Options="new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true }">
+    <TitleContent><MudText Typo="Typo.h6" Color="Color.Error"><MudIcon Icon="@Icons.Material.Filled.Warning" Class="mr-2" Style="vertical-align:middle" />@L["Delete completely"]</MudText></TitleContent>
+    <DialogContent>
+        @if (_purge != null)
+        {
+            <MudText Class="mb-2"><b>@_purge.StudentCode</b> · @_purge.Display</MudText>
+            <MudAlert Severity="Severity.Error" Dense="true" Class="mb-3">@L["This student has related data. Deleting completely will also permanently delete all of it, including payments and income history. This cannot be undone."]</MudAlert>
+            <MudSimpleTable Dense="true" Elevation="0" Class="mb-3">
+                <tbody>
+                    @foreach (var (label, count) in _purgeCounts.Where(x => x.Count > 0))
+                    {
+                        <tr><td>@L[label]</td><td style="text-align:right"><b>@count</b></td></tr>
+                    }
+                </tbody>
+            </MudSimpleTable>
+            <MudText Typo="Typo.body2" Class="mb-1">@L["Tip: to keep the history, edit the student and set the status to Dropped/Inactive instead."]</MudText>
+            <MudTextField @bind-Value="_purgeConfirm" Immediate="true" Variant="Variant.Outlined" Margin="Margin.Dense"
+                          Label="@($"{L["Type the student code to confirm"]}: {_purge.StudentCode}")" />
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="@(() => _showPurge = false)">@L["Cancel"]</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Error" StartIcon="@Icons.Material.Filled.DeleteForever"
+                   Disabled="@(_purging || _purge == null || !string.Equals(_purgeConfirm?.Trim(), _purge.StudentCode, StringComparison.OrdinalIgnoreCase))"
+                   OnClick="Purge">@L["Delete completely"]</MudButton>
+    </DialogActions>
+</MudDialog>
+
 @code {
     private List<Student> _all = new();
     private List<SchoolClass> _classes = new();
@@ -95,6 +130,10 @@
     private StudentStatus? _statusFilter = StudentStatus.Active;
     private bool _loading = true, _show;
     private Student _edit = new();
+    private Student? _purge;
+    private List<(string Label, int Count)> _purgeCounts = new();
+    private string? _purgeConfirm;
+    private bool _showPurge, _purging;
 
     private IEnumerable<Student> _filtered => _all.Where(s =>
         (_classFilter == null || s.ClassId == _classFilter) &&
@@ -142,6 +181,7 @@
         var isNew = _edit.Id == 0;
         if (isNew) db.Students.Add(_edit);
         else db.Students.Update(_edit);
+        if (!isNew) await CloseEnrollmentsAsync(db, _edit.Id, _edit.Status);
         await db.SaveChangesAsync();
         if (isNew) await Notify.NewStudentAsync(_edit);
         _show = false;
@@ -149,8 +189,54 @@
         await Load();
     }
 
+    /// <summary>Quick status change from the list (e.g. mark a student as dropped) without opening the full form.</summary>
+    private async Task SetStatus(Student s, StudentStatus status)
+    {
+        if (status != StudentStatus.Active &&
+            await Dialogs.ShowMessageBox(L["Change status"], $"{s.Display} → {L.E(status)}?", yesText: L["Save"], cancelText: L["Cancel"]) != true) return;
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var student = await db.Students.FindAsync(s.Id);
+        if (student == null) return;
+        student.Status = status;
+        await CloseEnrollmentsAsync(db, student.Id, status);
+        await db.SaveChangesAsync();
+        Snackbar.Add($"{L["Saved"]}: {student.StudentCode} → {L.E(status)}", Severity.Success);
+        await Load();
+    }
+
+    /// <summary>A student who is no longer active leaves their running courses, so they drop out of attendance lists.</summary>
+    private static async Task CloseEnrollmentsAsync(AppDbContext db, int studentId, StudentStatus status)
+    {
+        if (status == StudentStatus.Active) return;
+        var target = status == StudentStatus.Graduated ? EnrollmentStatus.Completed : EnrollmentStatus.Dropped;
+        foreach (var e in await db.CourseEnrollments.Where(e => e.StudentId == studentId && e.Status == EnrollmentStatus.Active).ToListAsync())
+            e.Status = target;
+    }
+
     private async Task Delete(Student s)
     {
+        await using (var db = await DbFactory.CreateDbContextAsync())
+        {
+            _purgeCounts = new()
+            {
+                ("Fees", await db.Fees.CountAsync(x => x.StudentId == s.Id)),
+                ("Payments", await db.Payments.CountAsync(x => x.Fee!.StudentId == s.Id)),
+                ("Attendance", await db.Attendance.CountAsync(x => x.StudentId == s.Id)),
+                ("Grades", await db.Grades.CountAsync(x => x.StudentId == s.Id)),
+                ("Courses", await db.CourseEnrollments.CountAsync(x => x.StudentId == s.Id)),
+                ("Class history", await db.StudentClassHistories.CountAsync(x => x.StudentId == s.Id)),
+                ("Leave requests", await db.LeaveRequests.CountAsync(x => x.StudentId == s.Id)),
+                ("Enrollment forms", await db.Applications.CountAsync(x => x.StudentId == s.Id)),
+            };
+        }
+        if (_purgeCounts.Any(x => x.Count > 0))
+        {
+            // Has related data: offer the admin-only "delete completely" dialog
+            _purge = s;
+            _purgeConfirm = "";
+            _showPurge = true;
+            return;
+        }
         if (await Dialogs.ShowMessageBox(L["Delete"], $"{L["Delete"]} {s.Display}?", yesText: L["Delete"], cancelText: L["Cancel"]) != true) return;
         try
         {
@@ -163,6 +249,39 @@
         {
             Snackbar.Add(L["Cannot delete: this record has related data. Change the status instead."], Severity.Error);
         }
+        await Load();
+    }
+
+    /// <summary>Admin only: delete the student together with every record linked to it.</summary>
+    private async Task Purge()
+    {
+        if (_purge == null) return;
+        _purging = true;
+        try
+        {
+            var id = _purge.Id;
+            await using var db = await DbFactory.CreateDbContextAsync();
+            await using var tx = await db.Database.BeginTransactionAsync();
+            // Removed through the change tracker so every deleted row is written to the audit log
+            db.Payments.RemoveRange(await db.Payments.Where(x => x.Fee!.StudentId == id).ToListAsync());
+            db.Fees.RemoveRange(await db.Fees.Where(x => x.StudentId == id).ToListAsync());
+            db.Attendance.RemoveRange(await db.Attendance.Where(x => x.StudentId == id).ToListAsync());
+            db.Grades.RemoveRange(await db.Grades.Where(x => x.StudentId == id).ToListAsync());
+            db.CourseEnrollments.RemoveRange(await db.CourseEnrollments.Where(x => x.StudentId == id).ToListAsync());
+            db.StudentClassHistories.RemoveRange(await db.StudentClassHistories.Where(x => x.StudentId == id).ToListAsync());
+            db.LeaveRequests.RemoveRange(await db.LeaveRequests.Where(x => x.StudentId == id).ToListAsync());
+            db.Applications.RemoveRange(await db.Applications.Where(x => x.StudentId == id).ToListAsync());
+            db.Students.Remove(await db.Students.FindAsync(id) ?? throw new InvalidOperationException());
+            await db.SaveChangesAsync();
+            await tx.CommitAsync();
+            _showPurge = false;
+            Snackbar.Add(L["Deleted"], Severity.Success);
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add(ex.Message, Severity.Error);
+        }
+        finally { _purging = false; }
         await Load();
     }
 

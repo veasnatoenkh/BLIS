@@ -202,7 +202,7 @@ public class NotificationService(IDbContextFactory<AppDbContext> factory, Telegr
         if (await AlreadySent(db, "fees", key)) return;
         var limit = DateTime.Today.AddDays(days);
         var fees = await db.Fees.Include(f => f.Student).Include(f => f.Course).Include(f => f.Payments).Where(f => f.DueDate <= limit).ToListAsync();
-        var due = fees.Where(f => f.Balance > 0 && f.Student != null).OrderBy(f => f.DueDate).ThenBy(f => f.Student!.StudentCode).ToList();
+        var due = fees.Where(f => f.Balance > 0 && f.Student != null && f.Student.Status == StudentStatus.Active).OrderBy(f => f.DueDate).ThenBy(f => f.Student!.StudentCode).ToList();
         if (due.Count == 0) return;
         var ids = due.Select(f => f.StudentId).Distinct().ToList();
         var enrollments = await db.CourseEnrollments.AsNoTracking().Include(e => e.Course).Where(e => ids.Contains(e.StudentId)).ToListAsync();

@@ -146,7 +146,7 @@ else if (_selectedId != null)
         }
         else
         {
-            students = await db.CourseEnrollments.Where(e => e.CourseId == _selectedId && e.Status == EnrollmentStatus.Active).Select(e => e.Student!).OrderBy(s => s.StudentCode).ToListAsync();
+            students = await db.CourseEnrollments.Where(e => e.CourseId == _selectedId && e.Status == EnrollmentStatus.Active && e.Student!.Status == StudentStatus.Active).Select(e => e.Student!).OrderBy(s => s.StudentCode).ToListAsync();
             existing = await db.Attendance.Where(a => a.CourseId == _selectedId && a.Date == _date).ToListAsync();
         }
         // Approved student leave on this date defaults to Permission
