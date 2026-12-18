@@ -29,7 +29,10 @@
         <MudTd DataLabel="@L["Name"]">@if (!string.IsNullOrEmpty(context.PhotoPath)) { <img src="@context.PhotoPath" style="width:32px;height:48px;object-fit:cover;border-radius:4px;vertical-align:middle;margin-right:8px" alt="" /> }<b>@context.NameKh</b> <span class="mud-text-secondary">@context.LastName @context.FirstName</span></MudTd>
         <MudTd DataLabel="@L["Gender"]">@L.E(context.Gender)</MudTd>
         <MudTd DataLabel="@L["Parent phone"]">@context.ParentPhone @context.Phone</MudTd>
-        <MudTd DataLabel="@L["Class"]">@context.DesiredClass?.Name @context.Course?.Name<br /><small class="mud-text-secondary">@context.StudyTime</small></MudTd>
+        <MudTd DataLabel="@L["Class"]">
+            @if (context.DesiredClass != null) { <div><b>@context.DesiredClass.Name</b></div> }
+            @foreach (var line in context.CourseLines()) { <div>@line.Course?.Name <small class="mud-text-secondary">@line.StudyTime</small></div> }
+        </MudTd>
         <MudTd DataLabel="@L["Note"]">@context.Note</MudTd>
         <MudTd>
             @if (context.Status == ApplicationStatus.Pending)
@@ -59,21 +62,19 @@
     </DialogActions>
 </MudDialog>
 
-<MudDialog @bind-Visible="_showApprove">
+<MudDialog @bind-Visible="_showApprove" Options="_wide">
     <TitleContent><MudText Typo="Typo.h6">@L["Approve"]: @_approve?.NameKh @_approve?.LastName @_approve?.FirstName</MudText></TitleContent>
     <DialogContent>
         <MudTextField @bind-Value="_code" Label="@L["Student code"]" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-2" />
         <MudSelect T="int?" @bind-Value="_classId" Label="@L["Class"]" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true" Class="mb-2">
             @foreach (var c in _classes) { <MudSelectItem T="int?" Value="@c.Id">@c.Name</MudSelectItem> }
         </MudSelect>
-        <MudSelect T="int?" @bind-Value="_courseId" Label="@L["Course"]" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true" Class="mb-2">
-            @foreach (var c in _coursesList) { <MudSelectItem T="int?" Value="@c.Id">@c.Name (@L.Money(c.Price))</MudSelectItem> }
-        </MudSelect>
+        <div class="mb-2"><CourseLines Items="_lines" Courses="_coursesList" AllowPriceEdit="true" /></div>
         <MudCheckBox @bind-Value="_createFee" Label="@L["Create course fee automatically"]" Color="Color.Primary" />
         @if (_createFee)
         {
             <MudGrid Spacing="2">
-                <MudItem xs="6"><MudNumericField T="decimal" @bind-Value="_price" Label="@L["Tuition price"]" Adornment="Adornment.Start" AdornmentText="$" Variant="Variant.Outlined" Margin="Margin.Dense" Min="0" /></MudItem>
+                <MudItem xs="6"><MudText Class="mt-3">@L["Total"]: <b>@L.Money(_lines.Sum(l => l.Price))</b></MudText></MudItem>
                 <MudItem xs="6"><MudNumericField T="decimal" @bind-Value="_paid" Label="@L["Amount paid"]" Adornment="Adornment.Start" AdornmentText="$" Variant="Variant.Outlined" Margin="Margin.Dense" Min="0" /></MudItem>
                 <MudItem xs="12"><MudSelect T="PaymentMethod" @bind-Value="_method" Label="@L["Method"]" Variant="Variant.Outlined" Margin="Margin.Dense">
                     @foreach (var m in Enum.GetValues<PaymentMethod>()) { <MudSelectItem T="PaymentMethod" Value="@m">@m</MudSelectItem> }
@@ -98,7 +99,8 @@
     private EnrollmentApplication _new = new();
     private EnrollmentApplication? _approve;
     private string _code = "";
-    private int? _classId, _courseId;
+    private int? _classId;
+    private List<ApplicationCourse> _lines = new();
 
     protected override async Task OnInitializedAsync()
     {
@@ -111,21 +113,23 @@
     private async Task Load()
     {
         await using var db = await DbFactory.CreateDbContextAsync();
-        _list = await db.Applications.Include(a => a.DesiredClass).Include(a => a.Course).Where(a => a.Status == _status)
+        _list = await db.Applications.Include(a => a.DesiredClass).Include(a => a.Course).Include(a => a.Courses).ThenInclude(c => c.Course).Where(a => a.Status == _status)
             .OrderByDescending(a => a.AppliedAt).AsNoTracking().ToListAsync();
         _counts = await db.Applications.GroupBy(a => a.Status).ToDictionaryAsync(g => g.Key, g => g.Count());
     }
 
     private readonly DialogOptions _wide = new() { MaxWidth = MaxWidth.Medium, FullWidth = true };
-    private decimal _price, _paid;
+    private decimal _paid;
     private PaymentMethod _method = PaymentMethod.ACLEDA;
 
     private void New() { _new = new EnrollmentApplication(); _photoError = false; _showNew = true; }
 
     private bool ValidateNew()
     {
-        if (Public.Apply.IsIncomplete(_new)) { Snackbar.Add($"{L["Please fill in the required fields"]} ({L["name, phone, program and time"]})", Severity.Warning); return false; }
-        if (_new.Price <= 0) _new.Price = _coursesList.FirstOrDefault(c => c.Id == _new.CourseId)?.Price ?? 0;
+        if (Public.Apply.IsIncomplete(_new, _coursesList)) { Snackbar.Add($"{L["Please fill in the required fields"]} ({L["name, phone, program and time"]})", Severity.Warning); return false; }
+        if (_new.Courses.Select(c => c.CourseId).Distinct().Count() < _new.Courses.Count) { Snackbar.Add(L["The same course is chosen twice"], Severity.Warning); return false; }
+        foreach (var l in _new.Courses) l.Course = null;
+        ApplicationForm.SyncSummary(_new);
         return true;
     }
 
@@ -153,10 +157,10 @@
             appId = _new.Id;
         }
         var code = await Numbers.NextStudentCodeAsync();
-        var s = await Enroll(appId, code, _new.DesiredClassId, _new.CourseId, true, _new.Price, _new.PaidAmount, _new.PaymentMethod);
+        var s = await Enroll(appId, code, _new.DesiredClassId, Copy(_new.Courses), true, _new.PaidAmount, _new.PaymentMethod);
         if (s == null) return;
         await Notify.NewApplicationAsync(_new);
-        if (_lastPaymentId is { } pid) await Notify.PaymentAsync(pid);
+        if (_lastPaymentIds.Count > 0) await Notify.PaymentAsync(_lastPaymentIds.ToArray());
         _showNew = false;
         Snackbar.Add($"{L["Approved"]}: {s.StudentCode}", Severity.Success);
         await Browser.OpenAsync($"/print/enrollment/{appId}");
@@ -168,8 +172,8 @@
         _approve = a;
         _code = await Numbers.NextStudentCodeAsync();
         _classId = a.DesiredClassId;
-        _courseId = a.CourseId;
-        _price = a.Price > 0 ? a.Price : _coursesList.FirstOrDefault(c => c.Id == a.CourseId)?.Price ?? 0;
+        _lines = Copy(a.CourseLines());
+        foreach (var l in _lines.Where(l => l.Price <= 0)) l.Price = _coursesList.FirstOrDefault(c => c.Id == l.CourseId)?.Price ?? 0;
         _paid = a.PaidAmount;
         _method = a.PaymentMethod;
         _showApprove = true;
@@ -181,25 +185,35 @@
     private async Task DoApprove(bool print)
     {
         if (_approve == null) return;
-        var s = await Enroll(_approve.Id, _code, _classId, _courseId, _createFee, _price, _paid, _method);
+        if (_lines.Where(l => l.CourseId != 0).Any(l => CourseLines.IsIncomplete(l, _coursesList))) { Snackbar.Add($"{L["Please fill in the required fields"]} ({L["program and time"]})", Severity.Warning); return; }
+        if (_lines.Where(l => l.CourseId != 0).GroupBy(l => l.CourseId).Any(g => g.Count() > 1)) { Snackbar.Add(L["The same course is chosen twice"], Severity.Warning); return; }
+        var s = await Enroll(_approve.Id, _code, _classId, Copy(_lines), _createFee, _paid, _method);
         if (s == null) return;
-        if (_lastPaymentId is { } pid) await Notify.PaymentAsync(pid); // registration was already announced when the application came in
+        if (_lastPaymentIds.Count > 0) await Notify.PaymentAsync(_lastPaymentIds.ToArray()); // registration was already announced when the application came in
         _showApprove = false;
         Snackbar.Add($"{L["Approved"]}: {s.StudentCode}", Severity.Success);
         if (print) await Browser.OpenAsync($"/print/enrollment/{_approve.Id}");
         await Load();
     }
 
-    /// <summary>Creates the student from an application, with course enrollment, tuition fee and first payment.</summary>
-    private int? _lastPaymentId;
+    private static List<ApplicationCourse> Copy(IEnumerable<ApplicationCourse> lines)
+        => lines.Where(l => l.CourseId != 0).Select(l => new ApplicationCourse { CourseId = l.CourseId, StudyTime = l.StudyTime, Price = l.Price }).ToList();
 
-    private async Task<Student?> Enroll(int appId, string code, int? classId, int? courseId, bool createFee, decimal price, decimal paid, PaymentMethod method)
+    private List<int> _lastPaymentIds = new();
+
+    /// <summary>Creates the student from an application: one enrollment (with its own study time) and one fee per course,
+    /// and the money paid now spread over those fees in order, all under one receipt number.</summary>
+    private async Task<Student?> Enroll(int appId, string code, int? classId, List<ApplicationCourse> lines, bool createFee, decimal paid, PaymentMethod method)
     {
-        _lastPaymentId = null;
+        _lastPaymentIds = new();
         await using var db = await DbFactory.CreateDbContextAsync();
         if (await db.Students.AnyAsync(s => s.StudentCode == code)) { Snackbar.Add(L["Student code already exists"], Severity.Warning); return null; }
-        var a = await db.Applications.FindAsync(appId);
+        var a = await db.Applications.Include(x => x.Courses).FirstOrDefaultAsync(x => x.Id == appId);
         if (a == null) return null;
+        db.ApplicationCourses.RemoveRange(a.Courses);
+        a.Courses = lines;
+        ApplicationForm.SyncSummary(a);
+        var total = a.Price;
         var s = new Student
         {
             StudentCode = code, FirstName = a.FirstName, LastName = a.LastName, NameKh = a.NameKh, Gender = a.Gender,
@@ -210,22 +224,27 @@
             Address = a.Address, ClassId = classId, EnrolledDate = DateTime.Today, PhotoPath = a.PhotoPath
         };
         db.Students.Add(s);
-        Course? course = courseId != null ? await db.Courses.FindAsync(courseId) : null;
-        Payment? payment = null;
-        if (course != null) db.CourseEnrollments.Add(new CourseEnrollment { Student = s, CourseId = course.Id });
-        if (createFee && price > 0)
+        var courses = await db.Courses.Where(c => lines.Select(l => l.CourseId).Contains(c.Id)).ToDictionaryAsync(c => c.Id);
+        var payments = new List<Payment>();
+        var left = Math.Min(paid, total);
+        string? rc = null;
+        foreach (var line in lines)
         {
-            var desc = course != null ? $"{L["Course"]}: {course.Name}" + (course.IsMonthly ? $" ({DateTime.Today:MM/yyyy})" : "") : L["Tuition price"];
-            var fee = new Fee { Student = s, CourseId = course?.Id, Description = desc, Amount = price, DueDate = DateTime.Today.AddDays(7) };
+            var course = courses.GetValueOrDefault(line.CourseId);
+            if (course == null) continue;
+            db.CourseEnrollments.Add(new CourseEnrollment { Student = s, CourseId = course.Id, StudyTime = line.StudyTime });
+            if (!createFee || line.Price <= 0) continue;
+            var desc = $"{L["Course"]}: {course.Name}" + (course.IsMonthly ? $" ({DateTime.Today:MM/yyyy})" : "");
+            var fee = new Fee { Student = s, CourseId = course.Id, Description = desc, Amount = line.Price, DueDate = DateTime.Today.AddDays(7) };
             db.Fees.Add(fee);
-            if (paid > 0)
-            {
-                var rc = await Numbers.NextReceiptNoAsync(db);
-                payment = new Payment { Fee = fee, Amount = Math.Min(paid, price), Method = method, ReceivedBy = Me.UserName, ReceiptNo = rc, Note = "Enrollment" };
-                db.Payments.Add(payment);
-                a.ReceiptNo = rc;
-            }
+            if (left <= 0) continue;
+            rc ??= await Numbers.NextReceiptNoAsync(db);
+            var pay = new Payment { Fee = fee, Amount = Math.Min(left, line.Price), Method = method, ReceivedBy = Me.UserName, ReceiptNo = rc, Note = "Enrollment" };
+            left -= pay.Amount;
+            db.Payments.Add(pay);
+            payments.Add(pay);
         }
+        if (rc != null) a.ReceiptNo = rc;
         if (classId != null)
         {
             var year = await db.AcademicYears.FirstOrDefaultAsync(y => y.IsCurrent);
@@ -234,15 +253,13 @@
         await db.SaveChangesAsync();
         a.Status = ApplicationStatus.Approved;
         a.StudentId = s.Id;
-        a.Price = price;
-        a.PaidAmount = paid > 0 ? Math.Min(paid, price) : 0;
+        a.PaidAmount = createFee ? payments.Sum(p => p.Amount) : Math.Max(0, Math.Min(paid, total));
         a.PaymentMethod = method;
         a.DesiredClassId = classId;
-        a.CourseId = courseId;
         a.ReviewedAt = DateTime.Now;
         a.ReviewedBy = Me.UserName;
         await db.SaveChangesAsync();
-        _lastPaymentId = payment?.Id;
+        _lastPaymentIds = payments.Select(p => p.Id).ToList();
         return s;
     }
 

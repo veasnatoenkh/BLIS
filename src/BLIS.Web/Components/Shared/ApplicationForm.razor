@@ -24,35 +24,13 @@
     <MudItem xs="12" sm="6"><MudTextField @bind-Value="Model.ParentPhone2" Label="@L["Guardian phone 2"]" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
 
     <MudItem xs="12"><MudText Typo="Typo.subtitle1" Color="Color.Primary" Class="mt-2"><b>៣. @L["Study program"]</b></MudText></MudItem>
-    <MudItem xs="12" sm="6">
-        <MudSelect T="int?" Value="Model.CourseId" ValueChanged="ProgramChanged" Label="@($"{L["Program / level"]} *")" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true">
-            @foreach (var c in Courses) { <MudSelectItem T="int?" Value="@c.Id">@CourseName(c) — @L.Money(c.Price)@(c.IsMonthly ? L["/month"] : "")</MudSelectItem> }
-        </MudSelect>
+    <MudItem xs="12">
+        <CourseLines Items="Model.Courses" Courses="Courses" AllowPriceEdit="AllowPriceEdit" Changed="Sync" />
     </MudItem>
     <MudItem xs="12" sm="6">
         <MudSelect T="int?" @bind-Value="Model.DesiredClassId" Label="@L["Class"]" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true">
             @foreach (var c in Classes) { <MudSelectItem T="int?" Value="@c.Id">@c.Name</MudSelectItem> }
         </MudSelect>
-    </MudItem>
-    @if (_program != null)
-    {
-        <MudItem xs="12" sm="4">
-            <MudSelect T="string" Value="_days" ValueChanged="@(v => { _days = v; UpdateStudyTime(); })" Label="@L["Study days"]" Variant="Variant.Outlined" Margin="Margin.Dense">
-                @foreach (var d in Split(_program.Days)) { <MudSelectItem T="string" Value="@d">@DaysText(d)</MudSelectItem> }
-            </MudSelect>
-        </MudItem>
-        <MudItem xs="12" sm="4">
-            <MudSelect T="string" Value="_slot" ValueChanged="@(v => { _slot = v; UpdateStudyTime(); })" Label="@($"{L["Study time"]} *")" Variant="Variant.Outlined" Margin="Margin.Dense">
-                @foreach (var t in Split(_program.TimeSlots)) { <MudSelectItem T="string" Value="@t">@t</MudSelectItem> }
-            </MudSelect>
-        </MudItem>
-    }
-    else
-    {
-        <MudItem xs="12" sm="8"><MudTextField @bind-Value="Model.StudyTime" Label="@L["Study time"]" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
-    }
-    <MudItem xs="12" sm="4">
-        <MudNumericField @bind-Value="Model.Price" Label="@($"{L["Tuition price"]} ($)")" Variant="Variant.Outlined" Margin="Margin.Dense" Min="0" ReadOnly="@(!AllowPriceEdit)" />
     </MudItem>
 
     <MudItem xs="12"><MudText Typo="Typo.subtitle1" Color="Color.Primary" Class="mt-2"><b>៤. @L["Payment"]</b></MudText></MudItem>
@@ -81,8 +59,6 @@
     [Parameter] public bool ShowPaymentFields { get; set; }
     [Parameter] public bool AllowPriceEdit { get; set; }
 
-    private Course? _program;
-    private string? _days, _slot;
     private string _qr = SettingsService.DefaultPaymentQr;
 
     protected override async Task OnInitializedAsync()
@@ -93,23 +69,19 @@
 
     protected override void OnParametersSet()
     {
-        if (Model.CourseId != _program?.Id) _program = Courses.FirstOrDefault(c => c.Id == Model.CourseId);
+        if (Model.Courses.Count == 0) Model.Courses.AddRange(Model.CourseLines().Select(l => { l.Course = null; return l; }));
+        if (Model.Courses.Count == 0) Model.Courses.Add(new ApplicationCourse());
     }
 
-    public static IEnumerable<string> Split(string s) => (s ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-    private string CourseName(Course c) => L.IsKhmer && !string.IsNullOrEmpty(c.NameKh) ? c.NameKh : c.Name;
-    private string DaysText(string d) => d switch { "Mon-Fri" => L["Monday - Friday"], "Sat-Sun" => L["Saturday - Sunday"], _ => d };
+    /// <summary>Keeps the application's summary fields (first course, joined times, total price) in step with the course lines.</summary>
+    private void Sync() => SyncSummary(Model);
 
-    private void ProgramChanged(int? id)
+    public static void SyncSummary(EnrollmentApplication m)
     {
-        Model.CourseId = id;
-        _program = Courses.FirstOrDefault(c => c.Id == id);
-        _days = _program == null ? null : Split(_program.Days).FirstOrDefault();
-        _slot = null;
-        if (_program != null) Model.Price = _program.Price;
-        UpdateStudyTime();
+        var lines = m.Courses.Where(c => c.CourseId != 0).ToList();
+        m.CourseId = lines.FirstOrDefault()?.CourseId;
+        m.StudyTime = string.Join(" | ", lines.Select(l => l.StudyTime).Where(t => !string.IsNullOrWhiteSpace(t)).Distinct());
+        if (m.StudyTime.Length > 100) m.StudyTime = m.StudyTime[..100];
+        m.Price = lines.Sum(l => l.Price);
     }
-
-    private void UpdateStudyTime()
-        => Model.StudyTime = _program == null ? Model.StudyTime : string.Join(" ", new[] { _days, _slot }.Where(x => !string.IsNullOrEmpty(x)));
 }

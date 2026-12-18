@@ -51,13 +51,13 @@ else
         _school = await Settings.GetAsync(L.IsKhmer ? SettingsService.SchoolNameKh : SettingsService.SchoolName);
     }
 
-    public static bool IsIncomplete(EnrollmentApplication m) =>
+    public static bool IsIncomplete(EnrollmentApplication m, IEnumerable<Course> courses) =>
         string.IsNullOrWhiteSpace(m.NameKh) || string.IsNullOrWhiteSpace(m.FirstName) || string.IsNullOrWhiteSpace(m.LastName)
-        || string.IsNullOrWhiteSpace(m.ParentPhone) || m.CourseId == null || string.IsNullOrWhiteSpace(m.StudyTime);
+        || string.IsNullOrWhiteSpace(m.ParentPhone) || m.Courses.Count == 0 || m.Courses.Any(c => CourseLines.IsIncomplete(c, courses));
 
     private async Task Submit()
     {
-        _error = IsIncomplete(_model);
+        _error = IsIncomplete(_model, _courses);
         if (_error) return;
         _busy = true;
         await using var db = await DbFactory.CreateDbContextAsync();
@@ -65,11 +65,18 @@ else
         _model.Status = ApplicationStatus.Pending;
         _model.AppliedAt = DateTime.Now;
         _model.PaidAmount = 0; // payment is confirmed by the school
-        var course = await db.Courses.FindAsync(_model.CourseId);
-        if (course != null) _model.Price = course.Price; // public form cannot change the price
+        foreach (var line in _model.Courses)
+        {
+            line.Id = 0;
+            line.Course = null;
+            line.Price = _courses.FirstOrDefault(c => c.Id == line.CourseId)?.Price ?? 0; // public form cannot change the price
+        }
+        ApplicationForm.SyncSummary(_model);
         db.Applications.Add(_model);
         await db.SaveChangesAsync();
-        _model.Course = course;
+        db.ChangeTracker.Clear();
+        _model.Course = _courses.FirstOrDefault(c => c.Id == _model.CourseId);
+        foreach (var line in _model.Courses) line.Course = _courses.FirstOrDefault(c => c.Id == line.CourseId);
         _model.DesiredClass = _classes.FirstOrDefault(c => c.Id == _model.DesiredClassId);
         await Notify.NewApplicationAsync(_model);
         _busy = false;

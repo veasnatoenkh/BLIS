@@ -174,6 +174,36 @@ namespace BLIS.Web.Data.Migrations
                     b.ToTable("AspNetUsers", (string)null);
                 });
 
+            modelBuilder.Entity("BLIS.Web.Data.ApplicationCourse", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("ApplicationId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("CourseId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<decimal>("Price")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("StudyTime")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ApplicationId");
+
+                    b.HasIndex("CourseId");
+
+                    b.ToTable("ApplicationCourses");
+                });
+
             modelBuilder.Entity("BLIS.Web.Data.AttendanceRecord", b =>
                 {
                     b.Property<int>("Id")
@@ -341,6 +371,11 @@ namespace BLIS.Web.Data.Migrations
                     b.Property<int>("TotalHours")
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("WeekendTimeSlots")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("TEXT");
+
                     b.HasKey("Id");
 
                     b.HasIndex("TeacherId");
@@ -377,6 +412,11 @@ namespace BLIS.Web.Data.Migrations
 
                     b.Property<int>("StudentId")
                         .HasColumnType("INTEGER");
+
+                    b.Property<string>("StudyTime")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
 
                     b.HasKey("Id");
 
@@ -1442,6 +1482,25 @@ namespace BLIS.Web.Data.Migrations
                     b.Navigation("Teacher");
                 });
 
+            modelBuilder.Entity("BLIS.Web.Data.ApplicationCourse", b =>
+                {
+                    b.HasOne("BLIS.Web.Data.EnrollmentApplication", "Application")
+                        .WithMany("Courses")
+                        .HasForeignKey("ApplicationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("BLIS.Web.Data.Course", "Course")
+                        .WithMany()
+                        .HasForeignKey("CourseId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Application");
+
+                    b.Navigation("Course");
+                });
+
             modelBuilder.Entity("BLIS.Web.Data.AttendanceRecord", b =>
                 {
                     b.HasOne("BLIS.Web.Data.SchoolClass", "Class")
@@ -1810,6 +1869,11 @@ namespace BLIS.Web.Data.Migrations
             modelBuilder.Entity("BLIS.Web.Data.Course", b =>
                 {
                     b.Navigation("Enrollments");
+                });
+
+            modelBuilder.Entity("BLIS.Web.Data.EnrollmentApplication", b =>
+                {
+                    b.Navigation("Courses");
                 });
 
             modelBuilder.Entity("BLIS.Web.Data.Exam", b =>

@@ -92,12 +92,13 @@ else
                     </AuthorizeView>
                     <MudTabPanel Text="@L["Courses"]" Icon="@Icons.Material.Filled.MenuBook">
                         <MudSimpleTable Dense="true" Hover="true">
-                            <thead><tr><th>@L["Course"]</th><th>@L["Enrolled"]</th><th>@L["Status"]</th><th></th></tr></thead>
+                            <thead><tr><th>@L["Course"]</th><th>@L["Study time"]</th><th>@L["Enrolled"]</th><th>@L["Status"]</th><th></th></tr></thead>
                             <tbody>
                                 @foreach (var e in _courses)
                                 {
                                     <tr>
                                         <td>@(L.IsKhmer && !string.IsNullOrEmpty(e.Course?.NameKh) ? e.Course?.NameKh : e.Course?.Name)</td>
+                                        <td>@(string.IsNullOrEmpty(e.StudyTime) ? _s.StudyTime : e.StudyTime)</td>
                                         <td>@L.Date(e.EnrolledDate)</td>
                                         <td>@L.E(e.Status)</td>
                                         <td>@if (e.CertificateNo != null) { <MudLink Href="@($"/print/certificate/{e.Id}")" Target="_blank">🎓 @e.CertificateNo</MudLink> }</td>

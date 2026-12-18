@@ -25,6 +25,7 @@ public class AppDbContext : IdentityDbContext<AppUser>
     public DbSet<StudentClassHistory> StudentClassHistories => Set<StudentClassHistory>();
     public DbSet<EnrollmentApplication> Applications => Set<EnrollmentApplication>();
     public DbSet<CourseEnrollment> CourseEnrollments => Set<CourseEnrollment>();
+    public DbSet<ApplicationCourse> ApplicationCourses => Set<ApplicationCourse>();
     public DbSet<TimetableEntry> Timetable => Set<TimetableEntry>();
     public DbSet<AttendanceRecord> Attendance => Set<AttendanceRecord>();
     public DbSet<Exam> Exams => Set<Exam>();
@@ -57,6 +58,7 @@ public class AppDbContext : IdentityDbContext<AppUser>
         b.Entity<Student>().Ignore(s => s.FullName).Ignore(s => s.Display);
         b.Entity<Teacher>().Ignore(s => s.Display);
         b.Entity<Fee>().Ignore(f => f.Paid).Ignore(f => f.Balance);
+        b.Entity<Course>().Ignore(c => c.AllSlots);
         b.Entity<AttendanceRecord>().HasIndex(a => new { a.StudentId, a.Date, a.ClassId, a.CourseId });
         b.Entity<Grade>().HasIndex(g => new { g.ExamId, g.StudentId }).IsUnique();
         b.Entity<Payment>().HasIndex(p => p.ReceiptNo);
@@ -69,7 +71,8 @@ public class AppDbContext : IdentityDbContext<AppUser>
         {
             var keep = (fk.DeclaringEntityType.ClrType == typeof(Grade) && fk.PrincipalEntityType.ClrType == typeof(Exam))
                        || (fk.DeclaringEntityType.ClrType == typeof(Payment) && fk.PrincipalEntityType.ClrType == typeof(Fee))
-                       || (fk.DeclaringEntityType.ClrType == typeof(Semester) && fk.PrincipalEntityType.ClrType == typeof(AcademicYear));
+                       || (fk.DeclaringEntityType.ClrType == typeof(Semester) && fk.PrincipalEntityType.ClrType == typeof(AcademicYear))
+                       || (fk.DeclaringEntityType.ClrType == typeof(ApplicationCourse) && fk.PrincipalEntityType.ClrType == typeof(EnrollmentApplication));
             if (!keep) fk.DeleteBehavior = DeleteBehavior.Restrict;
         }
     }

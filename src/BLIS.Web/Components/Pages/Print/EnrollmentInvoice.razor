@@ -12,7 +12,7 @@
     protected override async Task OnParametersSetAsync()
     {
         await using var db = await DbFactory.CreateDbContextAsync();
-        _a = await db.Applications.Include(a => a.Course).Include(a => a.DesiredClass).AsNoTracking().FirstOrDefaultAsync(a => a.Id == Id);
+        _a = await db.Applications.Include(a => a.Course).Include(a => a.Courses).ThenInclude(c => c.Course).Include(a => a.DesiredClass).AsNoTracking().FirstOrDefaultAsync(a => a.Id == Id);
         if (_a?.StudentId != null) _code = await db.Students.Where(s => s.Id == _a.StudentId).Select(s => s.StudentCode).FirstOrDefaultAsync();
     }
 }

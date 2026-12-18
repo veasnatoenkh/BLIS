@@ -59,18 +59,17 @@ public class NotificationService(IDbContextFactory<AppDbContext> factory, Telegr
     public const string TagNewStudent = "#សិស្សចុះឈ្មោះថ្មី";
     public const string TagPayment = "#សិស្សបង់ប្រាក់";
 
-    /// <summary>New registration (public form or office form). Course is loaded if only its id is set.</summary>
+    /// <summary>New registration (public form or office form): lists every course chosen, each with its own study time.</summary>
     public async Task NewApplicationAsync(EnrollmentApplication a)
     {
         if (!await settings.GetBoolAsync(SettingsService.TelegramNotifyEnrollment, true)) return;
-        var course = a.Course;
-        if (course == null && a.CourseId != null)
-        {
-            await using var db = await factory.CreateDbContextAsync();
-            course = await db.Courses.AsNoTracking().FirstOrDefaultAsync(c => c.Id == a.CourseId);
-        }
+        await using var db = await factory.CreateDbContextAsync();
+        var lines = a.CourseLines();
+        var ids = lines.Select(l => l.CourseId).ToList();
+        var courses = await db.Courses.AsNoTracking().Where(c => ids.Contains(c.Id)).ToDictionaryAsync(c => c.Id);
+        var text = CoursesText(lines.Select(l => (courses.GetValueOrDefault(l.CourseId), l.StudyTime)), a.StudyTime);
         await telegram.SendMessageAsync(NewStudentText(Name(a.NameKh, a.LastName, a.FirstName), a.Gender, a.DateOfBirth,
-            a.ParentPhone, a.ParentPhone2, CourseText(course, a.StudyTime)));
+            a.ParentPhone, a.ParentPhone2, text));
     }
 
     /// <summary>Student added directly on the Students page (no application).</summary>
@@ -78,25 +77,46 @@ public class NotificationService(IDbContextFactory<AppDbContext> factory, Telegr
     {
         if (!await settings.GetBoolAsync(SettingsService.TelegramNotifyEnrollment, true)) return;
         await using var db = await factory.CreateDbContextAsync();
-        var course = await db.CourseEnrollments.AsNoTracking().Where(e => e.StudentId == s.Id)
-            .OrderByDescending(e => e.Id).Select(e => e.Course).FirstOrDefaultAsync();
+        var text = CoursesText(await StudentCourses(db, s.Id, null), s.StudyTime);
         await telegram.SendMessageAsync(NewStudentText(Name(s.NameKh, s.LastName, s.FirstName), s.Gender, s.DateOfBirth,
-            s.ParentPhone, s.ParentPhone2, CourseText(course, s.StudyTime)));
+            s.ParentPhone, s.ParentPhone2, text));
     }
 
-    /// <summary>A payment was recorded (fees page or enrollment).</summary>
-    public async Task PaymentAsync(int paymentId)
+    /// <summary>One or more payments of the same student recorded together (fees page or enrollment): one message with the total.</summary>
+    public async Task PaymentAsync(params int[] paymentIds)
     {
-        if (!await settings.GetBoolAsync(SettingsService.TelegramNotifyPayment, true)) return;
+        if (paymentIds.Length == 0 || !await settings.GetBoolAsync(SettingsService.TelegramNotifyPayment, true)) return;
         await using var db = await factory.CreateDbContextAsync();
-        var p = await db.Payments.AsNoTracking().Include(x => x.Fee!).ThenInclude(f => f.Student)
-            .Include(x => x.Fee!).ThenInclude(f => f.Course).FirstOrDefaultAsync(x => x.Id == paymentId);
-        var s = p?.Fee?.Student;
-        if (p == null || s == null) return;
-        var course = p.Fee!.Course ?? await db.CourseEnrollments.AsNoTracking().Where(e => e.StudentId == s.Id)
-            .OrderByDescending(e => e.Id).Select(e => e.Course).FirstOrDefaultAsync();
+        var ps = await db.Payments.AsNoTracking().Include(x => x.Fee!).ThenInclude(f => f.Student)
+            .Include(x => x.Fee!).ThenInclude(f => f.Course).Where(x => paymentIds.Contains(x.Id)).OrderBy(x => x.Id).ToListAsync();
+        var s = ps.FirstOrDefault()?.Fee?.Student;
+        if (s == null) return;
+        var courseIds = ps.Select(p => p.Fee!.CourseId).Where(id => id != null).Select(id => id!.Value).Distinct().ToList();
+        var courses = courseIds.Count > 0 ? await StudentCourses(db, s.Id, courseIds) : await StudentCourses(db, s.Id, null);
         await telegram.SendMessageAsync(PaymentText(Name(s.NameKh, s.LastName, s.FirstName), s.Gender, s.DateOfBirth,
-            s.ParentPhone, s.ParentPhone2, CourseText(course, s.StudyTime), PaidMonth(p.Fee), p.Amount));
+            s.ParentPhone, s.ParentPhone2, CoursesText(courses, s.StudyTime), PaidMonth(ps[0].Fee!), ps.Sum(p => p.Amount)));
+    }
+
+    /// <summary>A student's courses with the study time of each (only the given courses, or all active ones).</summary>
+    private static async Task<List<(Course? course, string time)>> StudentCourses(AppDbContext db, int studentId, List<int>? only)
+    {
+        var q = db.CourseEnrollments.AsNoTracking().Include(e => e.Course).Where(e => e.StudentId == studentId);
+        q = only != null ? q.Where(e => only.Contains(e.CourseId)) : q.Where(e => e.Status == EnrollmentStatus.Active);
+        var list = await q.OrderBy(e => e.Id).ToListAsync();
+        var result = list.GroupBy(e => e.CourseId).Select(g => g.Last()).Select(e => (e.Course, e.StudyTime)).ToList();
+        if (only != null)
+            foreach (var id in only.Where(id => list.All(e => e.CourseId != id)))
+                result.Add((await db.Courses.AsNoTracking().FirstOrDefaultAsync(c => c.Id == id), ""));
+        return result!;
+    }
+
+    /// <summary>"Course (time)" for one course; a bulleted list when the student takes several.</summary>
+    private static string CoursesText(IEnumerable<(Course? course, string time)> items, string fallbackTime)
+    {
+        var list = items.ToList();
+        if (list.Count == 0) return CourseText(null, fallbackTime);
+        if (list.Count == 1) return CourseText(list[0].course, string.IsNullOrWhiteSpace(list[0].time) ? fallbackTime : list[0].time);
+        return string.Concat(list.Select(x => "\n• " + CourseText(x.course, x.time)));
     }
 
     private static string Name(string kh, string last, string first)
@@ -185,13 +205,16 @@ public class NotificationService(IDbContextFactory<AppDbContext> factory, Telegr
         var due = fees.Where(f => f.Balance > 0 && f.Student != null).OrderBy(f => f.DueDate).ThenBy(f => f.Student!.StudentCode).ToList();
         if (due.Count == 0) return;
         var ids = due.Select(f => f.StudentId).Distinct().ToList();
-        var courses = (await db.CourseEnrollments.AsNoTracking().Include(e => e.Course).Where(e => ids.Contains(e.StudentId)).ToListAsync())
-            .GroupBy(e => e.StudentId).ToDictionary(g => g.Key, g => g.OrderByDescending(e => e.Id).First().Course);
+        var enrollments = await db.CourseEnrollments.AsNoTracking().Include(e => e.Course).Where(e => ids.Contains(e.StudentId)).ToListAsync();
         var blocks = due.Select(f =>
         {
             var s = f.Student!;
+            var mine = enrollments.Where(e => e.StudentId == s.Id).OrderByDescending(e => e.Id).ToList();
+            // The fee's own course (with that course's study time); a fee without a course shows the student's latest course.
+            var e = f.CourseId != null ? mine.FirstOrDefault(x => x.CourseId == f.CourseId) : mine.FirstOrDefault();
+            var time = string.IsNullOrWhiteSpace(e?.StudyTime) ? s.StudyTime : e!.StudyTime;
             return UnpaidText(Name(s.NameKh, s.LastName, s.FirstName), s.Gender, s.DateOfBirth, s.ParentPhone, s.ParentPhone2,
-                CourseText(f.Course ?? courses.GetValueOrDefault(s.Id), s.StudyTime), PaidMonth(f), f.Balance, f.DueDate);
+                CourseText(f.Course ?? e?.Course, time), PaidMonth(f), f.Balance, f.DueDate);
         }).ToList();
         // Telegram allows 4096 characters per message: put as many students as fit in each message.
         var ok = true;
