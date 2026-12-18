@@ -24,6 +24,7 @@
                     <MudText Typo="Typo.body2">💵 <b>@L.Money(c.Price)</b>@(c.IsMonthly ? L["/month"] : "")</MudText>
                     @if (!string.IsNullOrWhiteSpace(c.Days)) { <MudText Typo="Typo.body2">🗓 @c.Days</MudText> }
                     @if (!string.IsNullOrWhiteSpace(c.TimeSlots)) { <MudText Typo="Typo.body2">🕒 @c.TimeSlots</MudText> }
+                    @if (!string.IsNullOrWhiteSpace(c.WeekendTimeSlots)) { <MudText Typo="Typo.body2">🕒 @L["Sat-Sun"]: @c.WeekendTimeSlots</MudText> }
                     <MudText Typo="Typo.body2">👩‍🏫 @(c.Teacher?.Display ?? "—")</MudText>
                     @if (!c.IsMonthly) { <MudText Typo="Typo.body2">📅 @L.Date(c.StartDate) → @L.Date(c.EndDate)</MudText> }
                     <MudText Typo="Typo.body2">👨‍🎓 @c.Enrollments.Count(e => e.Status == EnrollmentStatus.Active) @L["active"] · @c.Enrollments.Count(e => e.Status == EnrollmentStatus.Completed) @L["completed"]</MudText>
@@ -53,7 +54,8 @@
             </MudItem>
             <MudItem xs="6" sm="4"><MudSwitch @bind-Value="_edit.IsMonthly" Label="@L["Monthly fee"]" Color="Color.Primary" /></MudItem>
             <MudItem xs="12" sm="4"><MudTextField @bind-Value="_edit.Days" Label="@L["Study days"]" HelperText="Mon-Fri, Sat-Sun" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
-            <MudItem xs="12"><MudTextField @bind-Value="_edit.TimeSlots" Label="@L["Time slots"]" HelperText="16:00-17:00, 17:00-18:00" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+            <MudItem xs="12" sm="6"><MudTextField @bind-Value="_edit.TimeSlots" Label="@L["Time slots"]" HelperText="16:00-17:00, 17:00-18:00" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+            <MudItem xs="12" sm="6"><MudTextField @bind-Value="_edit.WeekendTimeSlots" Label="@L["Saturday-Sunday time slots"]" HelperText="@L["Leave empty if the same as weekdays"]" Placeholder="08:00-10:00, 14:00-16:00" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
             <MudItem xs="4"><MudNumericField @bind-Value="_edit.DurationWeeks" Label="@L["Duration (weeks)"]" Variant="Variant.Outlined" Margin="Margin.Dense" Min="0" /></MudItem>
             <MudItem xs="4"><MudNumericField @bind-Value="_edit.TotalHours" Label="@L["Total hours"]" Variant="Variant.Outlined" Margin="Margin.Dense" Min="0" /></MudItem>
             <MudItem xs="4"><MudNumericField @bind-Value="_edit.Price" Label="@($"{L["Price"]} ($){(_edit.IsMonthly ? L["/month"] : "")}")" Variant="Variant.Outlined" Margin="Margin.Dense" Min="0" /></MudItem>
@@ -97,7 +99,7 @@
         {
             Id = c.Id, Name = c.Name, NameKh = c.NameKh, Description = c.Description, DurationWeeks = c.DurationWeeks, TotalHours = c.TotalHours,
             Price = c.Price, TeacherId = c.TeacherId, StartDate = c.StartDate, EndDate = c.EndDate, IsActive = c.IsActive,
-            IsMonthly = c.IsMonthly, ProgramType = c.ProgramType, Days = c.Days, TimeSlots = c.TimeSlots
+            IsMonthly = c.IsMonthly, ProgramType = c.ProgramType, Days = c.Days, TimeSlots = c.TimeSlots, WeekendTimeSlots = c.WeekendTimeSlots
         };
         _show = true;
     }

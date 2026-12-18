@@ -1,0 +1,112 @@
+@* One row per course a student signs up for: course, days, time slot and price. A student can take several courses. *@
+
+@foreach (var item in Items)
+{
+    var it = item;
+    var c = Find(it.CourseId);
+    var (days, slot) = Parse(it, c);
+    <div class="course-line" style="border:1px solid var(--mud-palette-lines-default);border-radius:8px;padding:8px 8px 0;margin-bottom:8px">
+        <MudGrid Spacing="2">
+            <MudItem xs="12" sm="@(c != null && Split(c.Days).Any() ? 4 : 6)">
+                <MudSelect T="int?" Value="@(it.CourseId == 0 ? null : it.CourseId)" ValueChanged="@(v => SetCourse(it, v ?? 0))" Label="@($"{L["Program / level"]} {Items.IndexOf(it) + 1} *")" Variant="Variant.Outlined" Margin="Margin.Dense">
+                    @foreach (var x in Courses) { <MudSelectItem T="int?" Value="@x.Id">@CourseName(x) — @L.Money(x.Price)@(x.IsMonthly ? L["/month"] : "")</MudSelectItem> }
+                </MudSelect>
+            </MudItem>
+            @if (c != null && Split(c.Days).Any())
+            {
+                <MudItem xs="6" sm="2">
+                    <MudSelect T="string" Value="days" ValueChanged="@(v => SetTime(it, c, v, slot))" Label="@L["Study days"]" Variant="Variant.Outlined" Margin="Margin.Dense">
+                        @foreach (var d in Split(c.Days)) { <MudSelectItem T="string" Value="@d">@DaysText(d)</MudSelectItem> }
+                    </MudSelect>
+                </MudItem>
+            }
+            @if (c != null && Split(c.SlotsFor(days)).Any())
+            {
+                <MudItem xs="6" sm="3">
+                    <MudSelect T="string" Value="slot" ValueChanged="@(v => SetTime(it, c, days, v))" Label="@($"{L["Study time"]} *")" Variant="Variant.Outlined" Margin="Margin.Dense">
+                        @foreach (var t in Split(c.SlotsFor(days))) { <MudSelectItem T="string" Value="@t">@t</MudSelectItem> }
+                    </MudSelect>
+                </MudItem>
+            }
+            else
+            {
+                <MudItem xs="6" sm="3"><MudTextField T="string" Value="it.StudyTime" ValueChanged="@(v => { it.StudyTime = v ?? ""; Changed.InvokeAsync(); })" Label="@($"{L["Study time"]} *")" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+            }
+            <MudItem xs="@(Items.Count > 1 ? 9 : 12)" sm="2">
+                <MudNumericField T="decimal" Value="it.Price" ValueChanged="@(v => { it.Price = v; Changed.InvokeAsync(); })" Label="@($"{L["Tuition price"]} ($)")" Variant="Variant.Outlined" Margin="Margin.Dense" Min="0" ReadOnly="@(!AllowPriceEdit)" />
+            </MudItem>
+            @if (Items.Count > 1)
+            {
+                <MudItem xs="3" sm="1" Class="d-flex align-center justify-center">
+                    <MudTooltip Text="@L["Remove course"]"><MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small" OnClick="@(() => Remove(it))" /></MudTooltip>
+                </MudItem>
+            }
+        </MudGrid>
+    </div>
+}
+<div class="d-flex align-center flex-wrap gap-2">
+    <MudButton Variant="Variant.Outlined" Color="Color.Primary" Size="Size.Small" StartIcon="@Icons.Material.Filled.Add" OnClick="Add">@L["Add another course"]</MudButton>
+    @if (Items.Count > 1)
+    {
+        <MudSpacer />
+        <MudText Typo="Typo.subtitle1">@Items.Count @L["courses"] · @L["Total"]: <b>@L.Money(Items.Sum(i => i.Price))</b></MudText>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public List<ApplicationCourse> Items { get; set; } = default!;
+    [Parameter] public List<Course> Courses { get; set; } = new();
+    [Parameter] public bool AllowPriceEdit { get; set; }
+    /// <summary>Raised after any change, so the parent can update totals.</summary>
+    [Parameter] public EventCallback Changed { get; set; }
+
+    protected override void OnParametersSet()
+    {
+        if (Items.Count == 0) Items.Add(new ApplicationCourse());
+    }
+
+    public static IEnumerable<string> Split(string? s) => (s ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+    private Course? Find(int id) => Courses.FirstOrDefault(c => c.Id == id);
+    private string CourseName(Course c) => L.IsKhmer && !string.IsNullOrEmpty(c.NameKh) ? c.NameKh : c.Name;
+    private string DaysText(string d) => d switch { "Mon-Fri" => L["Monday - Friday"], "Sat-Sun" => L["Saturday - Sunday"], _ => d };
+
+    /// <summary>Splits a stored study time such as "Mon-Fri 07:00-11:00" back into days and slot.</summary>
+    public static (string? days, string? slot) Parse(ApplicationCourse it, Course? c)
+    {
+        if (c == null || string.IsNullOrWhiteSpace(it.StudyTime)) return (c == null ? null : Split(c.Days).FirstOrDefault(), null);
+        var days = Split(c.Days).FirstOrDefault(d => it.StudyTime.StartsWith(d + " ") || it.StudyTime == d);
+        var rest = days == null ? it.StudyTime : it.StudyTime[days.Length..].Trim();
+        days ??= Split(c.Days).FirstOrDefault();
+        var slot = Split(c.SlotsFor(days)).FirstOrDefault(t => t == rest);
+        return (days, slot);
+    }
+
+    private async Task SetCourse(ApplicationCourse it, int id)
+    {
+        it.CourseId = id;
+        var c = Find(id);
+        it.Price = c?.Price ?? 0;
+        it.StudyTime = c == null ? "" : Split(c.Days).FirstOrDefault() ?? "";
+        if (c != null && !Split(c.AllSlots).Any()) it.StudyTime = c.TimeSlots ?? "";
+        await Changed.InvokeAsync();
+    }
+
+    private async Task SetTime(ApplicationCourse it, Course c, string? days, string? slot)
+    {
+        if (slot != null && !Split(c.SlotsFor(days)).Contains(slot)) slot = null; // weekend and weekday times differ
+        it.StudyTime = string.Join(" ", new[] { days, slot }.Where(x => !string.IsNullOrEmpty(x)));
+        await Changed.InvokeAsync();
+    }
+
+    private async Task Add() { Items.Add(new ApplicationCourse()); await Changed.InvokeAsync(); }
+    private async Task Remove(ApplicationCourse it) { Items.Remove(it); await Changed.InvokeAsync(); }
+
+    /// <summary>True when a line has no course or no study time (time is required when the course offers time slots).</summary>
+    public static bool IsIncomplete(ApplicationCourse it, IEnumerable<Course> courses)
+    {
+        if (it.CourseId == 0) return true;
+        var c = courses.FirstOrDefault(x => x.Id == it.CourseId);
+        if (c != null && Split(c.SlotsFor(Parse(it, c).days)).Any()) return Parse(it, c).slot == null;
+        return string.IsNullOrWhiteSpace(it.StudyTime);
+    }
+}

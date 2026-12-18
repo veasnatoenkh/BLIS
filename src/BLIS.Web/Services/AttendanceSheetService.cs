@@ -37,15 +37,19 @@ public class AttendanceSheetService(IDbContextFactory<AppDbContext> factory)
                 : await db.Courses.Where(c => c.IsActive).OrderBy(c => c.ProgramType).ThenBy(c => c.Name).AsNoTracking().ToListAsync();
             foreach (var c in courses)
             {
-                var students = await db.CourseEnrollments.Where(e => e.CourseId == c.Id && e.Status == EnrollmentStatus.Active)
-                    .Select(e => e.Student!).Where(s => s.Status == StudentStatus.Active).OrderBy(s => s.StudentCode).AsNoTracking().ToListAsync();
+                var rows = await db.CourseEnrollments.Where(e => e.CourseId == c.Id && e.Status == EnrollmentStatus.Active && e.Student!.Status == StudentStatus.Active)
+                    .Select(e => new { e.Student, e.StudyTime }).AsNoTracking().ToListAsync();
+                rows = rows.GroupBy(r => r.Student!.Id).Select(g => g.First()).OrderBy(r => r.Student!.StudentCode).ToList();
+                var students = rows.Select(r => r.Student!).ToList();
+                // Each course keeps its own study time; older enrollments fall back to the student's single study time.
+                var times = rows.ToDictionary(r => r.Student!.Id, r => string.IsNullOrWhiteSpace(r.StudyTime) ? r.Student!.StudyTime ?? "" : r.StudyTime);
                 var name = string.IsNullOrWhiteSpace(c.NameKh) ? c.Name : c.NameKh;
-                var slots = Split(c.TimeSlots);
+                var slots = Split(c.AllSlots).Distinct().ToList();
                 if (slots.Count <= 1) { groups.Add(new Group(name, $"{name} {c.TimeSlots}".Trim(), $"course:{c.Id}", null, c.Id, students)); continue; }
                 var used = new HashSet<int>();
                 foreach (var slot in slots)
                 {
-                    var inSlot = students.Where(s => (s.StudyTime ?? "").Contains(slot)).ToList();
+                    var inSlot = students.Where(s => times[s.Id].Contains(slot)).ToList();
                     used.UnionWith(inSlot.Select(s => s.Id));
                     groups.Add(new Group(Fit(name, ShortSlot(slot)), $"{name} · {L(slot)}", $"course:{c.Id}", null, c.Id, inSlot));
                 }

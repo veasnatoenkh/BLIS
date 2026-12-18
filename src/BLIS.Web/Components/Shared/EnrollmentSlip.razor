@@ -33,10 +33,27 @@
     </div>
 
     <table style="margin-top:10px">
-        <tr style="background:#F3F4F6"><th>មុខវិជ្ជា / Program</th><td><b>@(A.Course?.NameKh) @(A.Course == null ? "" : $"({A.Course.Name})")</b></td></tr>
+        <tr style="background:#F3F4F6">
+            <th style="width:6%">ល.រ<br />Nº</th>
+            <th>មុខវិជ្ជា / Program</th>
+            <th>ម៉ោងសិក្សា / Study time</th>
+            <th style="text-align:right">តម្លៃសិក្សា / Tuition</th>
+        </tr>
+        @{ var n = 0; }
+        @foreach (var line in _lines)
+        {
+            n++;
+            <tr>
+                <td style="text-align:center">@n</td>
+                <td><b>@line.Course?.NameKh</b> @(line.Course == null ? "" : $"({line.Course.Name})")</td>
+                <td>@TimeText(line.StudyTime)</td>
+                <td style="text-align:right">$@line.Price.ToString("#,##0.00")@(line.Course?.IsMonthly == true ? " / ខែ" : "")</td>
+            </tr>
+        }
+    </table>
+    <table style="margin-top:6px">
         @if (A.DesiredClass != null) { <tr><th>ថ្នាក់ / Class</th><td>@A.DesiredClass.Name</td></tr> }
-        <tr><th>ម៉ោងសិក្សា / Study time</th><td>@StudyTimeText</td></tr>
-        <tr><th>តម្លៃសិក្សា / Tuition</th><td>$@A.Price.ToString("#,##0.00")@(A.Course?.IsMonthly == true ? " / ខែ (month)" : "")</td></tr>
+        <tr><th>សរុប / Total</th><td><b>$@A.Price.ToString("#,##0.00")</b>@(_lines.Count > 1 ? $" ({_lines.Count} វគ្គ / courses)" : "")</td></tr>
         <tr><th>បានបង់ / Paid</th><td><b>$@A.PaidAmount.ToString("#,##0.00")</b> @(A.PaidAmount > 0 ? $"({A.PaymentMethod})" : "")</td></tr>
         <tr><th>នៅសល់ / Balance</th><td><b style="color:@(A.Price - A.PaidAmount > 0 ? "#B91C1C" : "#15803D")">$@Math.Max(0, A.Price - A.PaidAmount).ToString("#,##0.00")</b></td></tr>
     </table>
@@ -59,7 +76,10 @@
     [Parameter] public string? ReceivedBy { get; set; }
     private string _qr = SettingsService.DefaultPaymentQr;
 
-    private string StudyTimeText => (A.StudyTime ?? "").Replace("Mon-Fri", "ច័ន្ទ-សុក្រ").Replace("Sat-Sun", "សៅរ៍-អាទិត្យ");
+    private List<ApplicationCourse> _lines = new();
+    private static string TimeText(string? t) => (t ?? "").Replace("Mon-Fri", "ច័ន្ទ-សុក្រ").Replace("Sat-Sun", "សៅរ៍-អាទិត្យ");
+
+    protected override void OnParametersSet() => _lines = A.CourseLines().Where(l => l.CourseId != 0).ToList();
 
     protected override async Task OnInitializedAsync()
     {

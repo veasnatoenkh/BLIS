@@ -67,6 +67,9 @@ public static class DbSeeder
         if (demo && !await db.Students.AnyAsync()) await SeedDemoAsync(db, users);
     }
 
+    /// <summary>Saturday-Sunday classes: 2 hours a day, 8-10 AM and 2-4 PM.</summary>
+    public const string WeekendSlots = "08:00-10:00, 14:00-16:00";
+
     /// <summary>Default study programs of Bright Life International School (seeded once, editable in Courses).</summary>
     private static async Task SeedProgramsAsync(AppDbContext db)
     {
@@ -76,11 +79,11 @@ public static class DbSeeder
             new Course { Name = "Full-time English", NameKh = "ថ្នាក់ភាសាអង់គ្លេសពេញម៉ោង", ProgramType = ProgramType.FullTime, IsMonthly = true, Price = 18,
                 Days = "Mon-Fri", TimeSlots = "07:00-11:00, 13:00-16:00", Description = "Monday-Friday, 7-11 AM and 1-4 PM" },
             new Course { Name = "Chinese (part-time)", NameKh = "ភាសាចិន (ក្រៅម៉ោង)", ProgramType = ProgramType.PartTime, IsMonthly = true, Price = 15,
-                Days = "Mon-Fri, Sat-Sun", TimeSlots = "16:00-17:00, 17:00-18:00" },
+                Days = "Mon-Fri, Sat-Sun", TimeSlots = "16:00-17:00, 17:00-18:00", WeekendTimeSlots = WeekendSlots },
             new Course { Name = "English (part-time)", NameKh = "ភាសាអង់គ្លេស (ក្រៅម៉ោង)", ProgramType = ProgramType.PartTime, IsMonthly = true, Price = 10,
-                Days = "Mon-Fri, Sat-Sun", TimeSlots = "16:00-17:00, 17:00-18:00, 18:00-19:00, 19:00-20:00" },
+                Days = "Mon-Fri, Sat-Sun", TimeSlots = "16:00-17:00, 17:00-18:00, 18:00-19:00, 19:00-20:00", WeekendTimeSlots = WeekendSlots },
             new Course { Name = "Computer (part-time)", NameKh = "កុំព្យូទ័រ (ក្រៅម៉ោង)", ProgramType = ProgramType.PartTime, IsMonthly = true, Price = 12.5m,
-                Days = "Mon-Fri, Sat-Sun", TimeSlots = "16:00-17:00, 17:00-18:00, 18:00-19:00, 19:00-20:00" });
+                Days = "Mon-Fri, Sat-Sun", TimeSlots = "16:00-17:00, 17:00-18:00, 18:00-19:00, 19:00-20:00", WeekendTimeSlots = WeekendSlots });
         db.Settings.Add(new AppSetting { Key = flag, Value = DateTime.Now.ToString("s") });
         await db.SaveChangesAsync();
     }

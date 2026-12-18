@@ -14,6 +14,12 @@ else
     <AuthorizeView Roles="@Roles.Admin">
         <MudPaper Class="pa-3 mb-3 card d-flex flex-wrap gap-2 align-center" Elevation="1">
             <MudAutocomplete T="Student" @bind-Value="_pick" SearchFunc="Search" ToStringFunc="@(s => s == null ? "" : $"{s.StudentCode} - {s.Display}")" Label="@L["Add student to course"]" Variant="Variant.Outlined" Margin="Margin.Dense" Style="min-width:300px" />
+            @if (_times.Count > 0)
+            {
+                <MudSelect T="string" @bind-Value="_time" Label="@L["Study time"]" Variant="Variant.Outlined" Margin="Margin.Dense" Style="min-width:200px">
+                    @foreach (var t in _times) { <MudSelectItem T="string" Value="@t">@TimeText(t)</MudSelectItem> }
+                </MudSelect>
+            }
             <MudCheckBox @bind-Value="_createFee" Label="@L["Create course fee automatically"]" Color="Color.Primary" />
             <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.PersonAdd" OnClick="Enroll" Disabled="_pick == null">@L["Enroll"]</MudButton>
         </MudPaper>
@@ -21,11 +27,26 @@ else
 
     <MudTable Items="_enrollments" Hover="true" Dense="true" Elevation="1" Breakpoint="Breakpoint.Sm">
         <HeaderContent>
-            <MudTh>@L["Code"]</MudTh><MudTh>@L["Name"]</MudTh><MudTh>@L["Enrolled"]</MudTh><MudTh>@L["Status"]</MudTh><MudTh>@L["Final grade"]</MudTh><MudTh>@L["Certificate"]</MudTh><MudTh></MudTh>
+            <MudTh>@L["Code"]</MudTh><MudTh>@L["Name"]</MudTh><MudTh>@L["Study time"]</MudTh><MudTh>@L["Enrolled"]</MudTh><MudTh>@L["Status"]</MudTh><MudTh>@L["Final grade"]</MudTh><MudTh>@L["Certificate"]</MudTh><MudTh></MudTh>
         </HeaderContent>
         <RowTemplate>
             <MudTd DataLabel="@L["Code"]">@context.Student?.StudentCode</MudTd>
             <MudTd DataLabel="@L["Name"]">@context.Student?.Display</MudTd>
+            <MudTd DataLabel="@L["Study time"]">
+                <AuthorizeView Roles="@Roles.Admin">
+                    <Authorized Context="auth">
+                        @if (_times.Count > 0)
+                        {
+                            <MudSelect T="string" Value="context.StudyTime" ValueChanged="@(v => SetTime(context, v))" Margin="Margin.Dense" Dense="true" Style="min-width:170px" Placeholder="@L["Study time"]">
+                                @foreach (var t in _times) { <MudSelectItem T="string" Value="@t">@TimeText(t)</MudSelectItem> }
+                                @if (!string.IsNullOrEmpty(context.StudyTime) && !_times.Contains(context.StudyTime)) { <MudSelectItem T="string" Value="@context.StudyTime">@TimeText(context.StudyTime)</MudSelectItem> }
+                            </MudSelect>
+                        }
+                        else { @TimeText(context.StudyTime) }
+                    </Authorized>
+                    <NotAuthorized Context="auth">@TimeText(context.StudyTime)</NotAuthorized>
+                </AuthorizeView>
+            </MudTd>
             <MudTd DataLabel="@L["Enrolled"]">@L.Date(context.EnrolledDate)</MudTd>
             <MudTd DataLabel="@L["Status"]"><StatusChip Text="@L.E(context.Status)" Color="@(context.Status == EnrollmentStatus.Completed ? Color.Success : context.Status == EnrollmentStatus.Active ? Color.Info : Color.Default)" /></MudTd>
             <MudTd DataLabel="@L["Final grade"]">
@@ -58,6 +79,8 @@ else
     {
         await using var db = await DbFactory.CreateDbContextAsync();
         _c = await db.Courses.Include(c => c.Teacher).AsNoTracking().FirstOrDefaultAsync(c => c.Id == Id);
+        _times = _c == null ? new() : Times(_c);
+        _time ??= _times.FirstOrDefault();
         _enrollments = await db.CourseEnrollments.Include(e => e.Student).Where(e => e.CourseId == Id).AsNoTracking().OrderBy(e => e.Status).ThenBy(e => e.Student!.StudentCode).ToListAsync();
     }
     private async Task<IEnumerable<Student>> Search(string text, CancellationToken ct)
@@ -73,7 +96,7 @@ else
         await using var db = await DbFactory.CreateDbContextAsync();
         if (await db.CourseEnrollments.AnyAsync(e => e.CourseId == Id && e.StudentId == _pick.Id && e.Status == EnrollmentStatus.Active))
         { Snackbar.Add(L["Already enrolled"], Severity.Warning); return; }
-        db.CourseEnrollments.Add(new CourseEnrollment { CourseId = Id, StudentId = _pick.Id });
+        db.CourseEnrollments.Add(new CourseEnrollment { CourseId = Id, StudentId = _pick.Id, StudyTime = _time ?? "" });
         if (_createFee && _c.Price > 0)
             db.Fees.Add(new Fee { StudentId = _pick.Id, CourseId = Id, Description = $"{L["Course"]}: {_c.Name}", Amount = _c.Price, DueDate = DateTime.Today.AddDays(7) });
         await db.SaveChangesAsync();
@@ -81,6 +104,28 @@ else
         Snackbar.Add(L["Saved"], Severity.Success);
         await Load();
     }
+    private List<string> _times = new();
+    private string? _time;
+
+    /// <summary>Every "days + time slot" choice the course offers, e.g. "Mon-Fri 07:00-11:00".</summary>
+    public static List<string> Times(Course c)
+    {
+        var days = CourseLines.Split(c.Days).DefaultIfEmpty("").ToList();
+        if (!CourseLines.Split(c.AllSlots).Any()) return days.Where(d => d.Length > 0).ToList();
+        return days.SelectMany(d => CourseLines.Split(c.SlotsFor(d)).Select(t => $"{d} {t}".Trim())).ToList();
+    }
+
+    private string TimeText(string? t) => L.IsKhmer ? (t ?? "").Replace("Mon-Fri", "ច័ន្ទ-សុក្រ").Replace("Sat-Sun", "សៅរ៍-អាទិត្យ") : t ?? "";
+
+    private async Task SetTime(CourseEnrollment e, string v)
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var x = await db.CourseEnrollments.FindAsync(e.Id); if (x == null) return;
+        x.StudyTime = v ?? ""; e.StudyTime = x.StudyTime;
+        await db.SaveChangesAsync();
+        Snackbar.Add(L["Saved"], Severity.Success);
+    }
+
     private async Task SetGrade(CourseEnrollment e, string v)
     {
         await using var db = await DbFactory.CreateDbContextAsync();

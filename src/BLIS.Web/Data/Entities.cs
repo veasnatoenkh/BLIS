@@ -107,6 +107,14 @@ public class Course
     [MaxLength(200)] public string Days { get; set; } = "";
     /// <summary>Comma separated time slots, e.g. "16:00-17:00, 17:00-18:00".</summary>
     [MaxLength(500)] public string TimeSlots { get; set; } = "";
+    /// <summary>Saturday-Sunday time slots when they differ from the weekday ones (e.g. "08:00-10:00, 14:00-16:00"). Empty = same as TimeSlots.</summary>
+    [MaxLength(500)] public string WeekendTimeSlots { get; set; } = "";
+
+    /// <summary>The time slots offered on the given study days ("Mon-Fri" or "Sat-Sun").</summary>
+    public string SlotsFor(string? days) => days == "Sat-Sun" && !string.IsNullOrWhiteSpace(WeekendTimeSlots) ? WeekendTimeSlots : TimeSlots;
+
+    /// <summary>Every slot of the course, weekday and weekend.</summary>
+    public string AllSlots => string.IsNullOrWhiteSpace(WeekendTimeSlots) ? TimeSlots : $"{TimeSlots}, {WeekendTimeSlots}";
     public int? TeacherId { get; set; }
     public Teacher? Teacher { get; set; }
     public DateTime? StartDate { get; set; }
@@ -190,6 +198,24 @@ public class EnrollmentApplication
     public DateTime? ReviewedAt { get; set; }
     [MaxLength(100)] public string? ReviewedBy { get; set; }
     public int? StudentId { get; set; }
+    /// <summary>Every course chosen on the form (one student can study several courses). Old applications may have none: then CourseId/StudyTime/Price describe the single course.</summary>
+    public List<ApplicationCourse> Courses { get; set; } = new();
+
+    /// <summary>The course lines of this application, also for old single-course applications.</summary>
+    public List<ApplicationCourse> CourseLines() => Courses.Count > 0 ? Courses.OrderBy(c => c.Id == 0 ? int.MaxValue : c.Id).ToList()
+        : CourseId == null ? new() : new() { new ApplicationCourse { CourseId = CourseId.Value, Course = Course, StudyTime = StudyTime, Price = Price } };
+}
+
+/// <summary>One course on an enrollment application, with its own study time and price.</summary>
+public class ApplicationCourse
+{
+    public int Id { get; set; }
+    public int ApplicationId { get; set; }
+    public EnrollmentApplication? Application { get; set; }
+    public int CourseId { get; set; }
+    public Course? Course { get; set; }
+    [MaxLength(100)] public string StudyTime { get; set; } = "";
+    public decimal Price { get; set; }
 }
 
 public class CourseEnrollment
@@ -201,6 +227,8 @@ public class CourseEnrollment
     public Course? Course { get; set; }
     public DateTime EnrolledDate { get; set; } = DateTime.Today;
     public EnrollmentStatus Status { get; set; } = EnrollmentStatus.Active;
+    /// <summary>Days and time slot for this course (e.g. "Mon-Fri 07:00-11:00"); each course of a student can have its own.</summary>
+    [MaxLength(100)] public string StudyTime { get; set; } = "";
     public DateTime? CompletedDate { get; set; }
     [MaxLength(30)] public string? CertificateNo { get; set; }
     [MaxLength(30)] public string FinalGrade { get; set; } = "";

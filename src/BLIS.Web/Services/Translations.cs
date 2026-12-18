@@ -6,6 +6,14 @@ public static class Translations
     public static readonly Dictionary<string, string> Km = new()
     {
         ["Add zone"] = "បន្ថែមតំបន់",
+        ["Saturday-Sunday time slots"] = "ម៉ោងសិក្សា សៅរ៍-អាទិត្យ",
+        ["Leave empty if the same as weekdays"] = "ទុកទទេ បើដូចម៉ោងថ្ងៃធម្មតា",
+        ["Sat-Sun"] = "សៅរ៍-អាទិត្យ",
+        ["Add another course"] = "បន្ថែមវគ្គសិក្សាមួយទៀត",
+        ["Remove course"] = "ដកវគ្គនេះចេញ",
+        ["courses"] = "វគ្គ",
+        ["The same course is chosen twice"] = "វគ្គដដែលត្រូវបានជ្រើសរើសពីរដង",
+        ["program and time"] = "វគ្គសិក្សា និងម៉ោង",
         ["Check in when you start teaching and check out when you leave, inside the school zone"] = "ចុច Check-in ពេលចាប់ផ្តើមបង្រៀន និង Check-out ពេលចេញ នៅក្នុងតំបន់សាលា",
         ["Check in"] = "ចូលបង្រៀន (Check-in)",
         ["Check out"] = "ចេញ (Check-out)",
