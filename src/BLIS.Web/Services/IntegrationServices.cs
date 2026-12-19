@@ -7,13 +7,33 @@ using Google.Apis.Services;
 
 namespace BLIS.Web.Services;
 
-/// <summary>Sends messages and files to a Telegram group via a bot.</summary>
+/// <summary>Which Telegram group a message goes to. Each has its own chat id in Settings; an empty one falls back to the main group.</summary>
+public enum TelegramGroup { Main, Enrollment, Payment, Unpaid, Absence, Finance }
+
+/// <summary>Sends messages and files to the school's Telegram groups via a bot.</summary>
 public class TelegramService(IHttpClientFactory httpFactory, SettingsService settings, ILogger<TelegramService> log)
 {
-    public async Task<(bool ok, string error)> SendMessageAsync(string html)
+    public static string ChatKey(TelegramGroup g) => g switch
+    {
+        TelegramGroup.Enrollment => SettingsService.TelegramChatEnrollment,
+        TelegramGroup.Payment => SettingsService.TelegramChatPayment,
+        TelegramGroup.Unpaid => SettingsService.TelegramChatUnpaid,
+        TelegramGroup.Absence => SettingsService.TelegramChatAbsence,
+        TelegramGroup.Finance => SettingsService.TelegramChatFinance,
+        _ => SettingsService.TelegramChatId
+    };
+
+    /// <summary>The chat id for a group: its own one if set, otherwise the main group's.</summary>
+    public async Task<string> ChatIdAsync(TelegramGroup g)
+    {
+        var own = g == TelegramGroup.Main ? "" : (await settings.GetAsync(ChatKey(g))).Trim();
+        return own.Length > 0 ? own : (await settings.GetAsync(SettingsService.TelegramChatId)).Trim();
+    }
+
+    public async Task<(bool ok, string error)> SendMessageAsync(string html, TelegramGroup group = TelegramGroup.Main)
     {
         var token = await settings.GetAsync(SettingsService.TelegramToken);
-        var chat = await settings.GetAsync(SettingsService.TelegramChatId);
+        var chat = await ChatIdAsync(group);
         if (string.IsNullOrWhiteSpace(token) || string.IsNullOrWhiteSpace(chat))
             return (false, "Telegram is not configured");
         try
@@ -34,10 +54,10 @@ public class TelegramService(IHttpClientFactory httpFactory, SettingsService set
         }
     }
 
-    public async Task<(bool ok, string error)> SendDocumentAsync(string fileName, byte[] content, string caption)
+    public async Task<(bool ok, string error)> SendDocumentAsync(string fileName, byte[] content, string caption, TelegramGroup group = TelegramGroup.Main)
     {
         var token = await settings.GetAsync(SettingsService.TelegramToken);
-        var chat = await settings.GetAsync(SettingsService.TelegramChatId);
+        var chat = await ChatIdAsync(group);
         if (string.IsNullOrWhiteSpace(token) || string.IsNullOrWhiteSpace(chat))
             return (false, "Telegram is not configured");
         try
@@ -46,6 +66,7 @@ public class TelegramService(IHttpClientFactory httpFactory, SettingsService set
             using var form = new MultipartFormDataContent();
             form.Add(new StringContent(chat), "chat_id");
             form.Add(new StringContent(caption), "caption");
+            form.Add(new StringContent("HTML"), "parse_mode");
             var file = new ByteArrayContent(content);
             file.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
             form.Add(file, "document", fileName);
