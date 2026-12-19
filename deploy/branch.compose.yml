@@ -1,0 +1,26 @@
+# One extra school branch: its own BLIS container + its own data volume (database, photos, settings).
+# It shares the main stack's image and Caddy, but no data. Managed by add-branch.sh / update.sh:
+#   docker compose -p blis-<name> -f branch.compose.yml --env-file branches/<name>.env up -d
+services:
+  app:
+    image: blis:latest
+    pull_policy: never
+    container_name: blis-${BRANCH:?BRANCH missing}
+    restart: unless-stopped
+    environment:
+      Seed__AdminUser: ${ADMIN_USER:-admin}
+      Seed__AdminPassword: ${ADMIN_PASSWORD:?ADMIN_PASSWORD missing}
+      Seed__DemoData: "false"
+      DOTNET_gcServer: "0"
+    volumes:
+      - data:/data
+    networks:
+      - blis
+
+networks:
+  blis:
+    name: blis_default
+    external: true
+
+volumes:
+  data:

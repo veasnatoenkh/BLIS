@@ -4,3 +4,6 @@
 	encode gzip
 	reverse_proxy blis:8080
 }
+
+# Extra school branches (each its own BLIS with its own database), written by add-branch.sh.
+import sites/*.caddy

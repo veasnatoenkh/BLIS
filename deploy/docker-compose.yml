@@ -12,6 +12,8 @@ services:
       Seed__AdminUser: ${ADMIN_USER:-admin}
       Seed__AdminPassword: ${ADMIN_PASSWORD:?ADMIN_PASSWORD missing in .env}
       Seed__DemoData: "false"
+      # Workstation GC: less RAM, so several branches fit on a small VPS.
+      DOTNET_gcServer: "0"
     volumes:
       - blis-data:/data
     expose:
@@ -30,6 +32,7 @@ services:
       DOMAIN: ${DOMAIN:?DOMAIN missing in .env}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./sites:/etc/caddy/sites:ro
       - caddy-data:/data
       - caddy-config:/config
 

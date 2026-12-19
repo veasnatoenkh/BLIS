@@ -10,3 +10,6 @@ Backups/
 **/wwwroot/uploads/
 appsettings.Production.json
 appsettings.Local.json
+deploy/.env
+deploy/branches/*.env
+deploy/sites/*.caddy
