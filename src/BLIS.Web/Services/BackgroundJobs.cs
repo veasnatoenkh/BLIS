@@ -54,7 +54,7 @@ public class BackupService(IDbContextFactory<AppDbContext> factory, IConfigurati
 }
 
 /// <summary>Business notifications to Telegram (enrollments, absences, fee reminders).</summary>
-public class NotificationService(IDbContextFactory<AppDbContext> factory, TelegramService telegram, SettingsService settings)
+public class NotificationService(IDbContextFactory<AppDbContext> factory, TelegramService telegram, SettingsService settings, FinanceService finance)
 {
     public const string TagNewStudent = "#សិស្សចុះឈ្មោះថ្មី";
     public const string TagPayment = "#សិស្សបង់ប្រាក់";
@@ -69,7 +69,7 @@ public class NotificationService(IDbContextFactory<AppDbContext> factory, Telegr
         var courses = await db.Courses.AsNoTracking().Where(c => ids.Contains(c.Id)).ToDictionaryAsync(c => c.Id);
         var text = CoursesText(lines.Select(l => (courses.GetValueOrDefault(l.CourseId), l.StudyTime)), a.StudyTime);
         await telegram.SendMessageAsync(NewStudentText(Name(a.NameKh, a.LastName, a.FirstName), a.Gender, a.DateOfBirth,
-            a.ParentPhone, a.ParentPhone2, text));
+            a.ParentPhone, a.ParentPhone2, text), TelegramGroup.Enrollment);
     }
 
     /// <summary>Student added directly on the Students page (no application).</summary>
@@ -79,7 +79,7 @@ public class NotificationService(IDbContextFactory<AppDbContext> factory, Telegr
         await using var db = await factory.CreateDbContextAsync();
         var text = CoursesText(await StudentCourses(db, s.Id, null), s.StudyTime);
         await telegram.SendMessageAsync(NewStudentText(Name(s.NameKh, s.LastName, s.FirstName), s.Gender, s.DateOfBirth,
-            s.ParentPhone, s.ParentPhone2, text));
+            s.ParentPhone, s.ParentPhone2, text), TelegramGroup.Enrollment);
     }
 
     /// <summary>One or more payments of the same student recorded together (fees page or enrollment): one message with the total.</summary>
@@ -94,7 +94,7 @@ public class NotificationService(IDbContextFactory<AppDbContext> factory, Telegr
         var courseIds = ps.Select(p => p.Fee!.CourseId).Where(id => id != null).Select(id => id!.Value).Distinct().ToList();
         var courses = courseIds.Count > 0 ? await StudentCourses(db, s.Id, courseIds) : await StudentCourses(db, s.Id, null);
         await telegram.SendMessageAsync(PaymentText(Name(s.NameKh, s.LastName, s.FirstName), s.Gender, s.DateOfBirth,
-            s.ParentPhone, s.ParentPhone2, CoursesText(courses, s.StudyTime), PaidMonth(ps[0].Fee!), ps.Sum(p => p.Amount)));
+            s.ParentPhone, s.ParentPhone2, CoursesText(courses, s.StudyTime), PaidMonth(ps[0].Fee!), ps.Sum(p => p.Amount)), TelegramGroup.Payment);
     }
 
     /// <summary>A student's courses with the study time of each (only the given courses, or all active ones).</summary>
@@ -187,11 +187,10 @@ public class NotificationService(IDbContextFactory<AppDbContext> factory, Telegr
             db.NotificationLogs.Add(new NotificationLog { Kind = "absence", RefKey = key });
         }
         if (lines.Count == 0) return;
-        var (ok, _) = await telegram.SendMessageAsync($"⚠️ <b>សិស្សអវត្តមានញឹកញាប់ (៧ ថ្ងៃចុងក្រោយ)</b>\n<b>Repeated absences (last 7 days)</b>\n\n{string.Join("\n", lines)}");
+        var (ok, _) = await telegram.SendMessageAsync($"⚠️ <b>សិស្សអវត្តមានញឹកញាប់ (៧ ថ្ងៃចុងក្រោយ)</b>\n<b>Repeated absences (last 7 days)</b>\n\n{string.Join("\n", lines)}", TelegramGroup.Absence);
         if (ok) await db.SaveChangesAsync();
     }
 
-    /// <summary>Fees due within N days (or overdue) with a remaining balance; sent once per day.</summary>
     /// <summary>Daily #សិស្សមិនទាន់បង់ប្រាក់: one block per unpaid fee due within N days or overdue (sent once per day).</summary>
     public async Task FeeRemindersAsync()
     {
@@ -221,16 +220,98 @@ public class NotificationService(IDbContextFactory<AppDbContext> factory, Telegr
         var sb = new System.Text.StringBuilder();
         foreach (var b in blocks)
         {
-            if (sb.Length > 0 && sb.Length + b.Length + 2 > 3800) { ok &= (await telegram.SendMessageAsync(sb.ToString())).ok; sb.Clear(); }
+            if (sb.Length > 0 && sb.Length + b.Length + 2 > 3800) { ok &= (await telegram.SendMessageAsync(sb.ToString(), TelegramGroup.Unpaid)).ok; sb.Clear(); }
             if (sb.Length > 0) sb.Append("\n\n");
             sb.Append(b);
         }
-        if (sb.Length > 0) ok &= (await telegram.SendMessageAsync(sb.ToString())).ok;
+        if (sb.Length > 0) ok &= (await telegram.SendMessageAsync(sb.ToString(), TelegramGroup.Unpaid)).ok;
         if (ok)
         {
             db.NotificationLogs.Add(new NotificationLog { Kind = "fees", RefKey = key });
             await db.SaveChangesAsync();
         }
+    }
+
+    public const string TagAbsent = "#សិស្សអវត្តមាន";
+    public const string TagFinance = "#ចំណូលចំណាយប្រចាំខែ";
+
+    /// <summary>
+    /// Daily #សិស្សអវត្តមាន: every student marked absent (A) or with permission (P) on the day, grouped by course and time.
+    /// Scheduled once per day; <paramref name="force"/> sends again (button in Settings).
+    /// </summary>
+    public async Task<(bool sent, int count)> DailyAbsencesAsync(DateTime? date = null, bool force = false)
+    {
+        var day = (date ?? DateTime.Today).Date;
+        if (!force && !await settings.GetBoolAsync(SettingsService.TelegramNotifyDailyAbsence, true)) return (false, 0);
+        await using var db = await factory.CreateDbContextAsync();
+        var key = day.ToString("yyyyMMdd");
+        if (!force && await AlreadySent(db, "absent-daily", key)) return (false, 0);
+        var next = day.AddDays(1);
+        var rows = await db.Attendance.AsNoTracking().Include(a => a.Student).Include(a => a.Course).Include(a => a.Class)
+            .Where(a => a.Date >= day && a.Date < next && (a.Status == AttendanceStatus.Absent || a.Status == AttendanceStatus.Permission))
+            .ToListAsync();
+        rows = rows.Where(a => a.Student != null).ToList();
+        if (rows.Count == 0) return (false, 0);
+        var ids = rows.Select(r => r.StudentId).Distinct().ToList();
+        var enrollments = await db.CourseEnrollments.AsNoTracking().Where(e => ids.Contains(e.StudentId)).ToListAsync();
+        string Time(AttendanceRecord r)
+        {
+            var e = enrollments.Where(x => x.StudentId == r.StudentId && (r.CourseId == null || x.CourseId == r.CourseId)).OrderByDescending(x => x.Id).FirstOrDefault();
+            return string.IsNullOrWhiteSpace(e?.StudyTime) ? r.Student!.StudyTime : e!.StudyTime;
+        }
+        var groups = rows.Select(r => new { r, Group = r.Course != null ? CourseText(r.Course, Time(r)) : (r.Class?.Name is { Length: > 0 } c ? c : CourseText(null, Time(r))) })
+            .GroupBy(x => x.Group).OrderBy(g => g.Key).ToList();
+        var absent = rows.Count(r => r.Status == AttendanceStatus.Absent);
+        var permission = rows.Count - absent;
+        var head = $"{TagAbsent}\nថ្ងៃទី: <b>{day:dd/MM/yyyy}</b>\nអវត្តមាន (A): <b>{absent}</b> នាក់ | ច្បាប់ (P): <b>{permission}</b> នាក់";
+        var blocks = groups.Select(g =>
+            $"📚 <b>{TelegramService.Esc(g.Key)}</b>\n" + string.Join("\n", g.OrderBy(x => x.r.Status).ThenBy(x => x.r.Student!.StudentCode).Select(x =>
+            {
+                var s = x.r.Student!;
+                var phones = string.Join(" / ", new[] { s.ParentPhone, s.ParentPhone2 }.Where(p => !string.IsNullOrWhiteSpace(p)));
+                var mark = x.r.Status == AttendanceStatus.Absent ? "❌ អវត្តមាន" : "📝 ច្បាប់";
+                return $"• {TelegramService.Esc(Name(s.NameKh, s.LastName, s.FirstName))} — {mark}" +
+                       (phones.Length > 0 ? $" | ☎ {TelegramService.Esc(phones)}" : "") +
+                       (string.IsNullOrWhiteSpace(x.r.Note) ? "" : $" ({TelegramService.Esc(x.r.Note)})");
+            }))).ToList();
+        var ok = true;
+        var sb = new System.Text.StringBuilder(head);
+        foreach (var b in blocks)
+        {
+            if (sb.Length + b.Length + 2 > 3800) { ok &= (await telegram.SendMessageAsync(sb.ToString(), TelegramGroup.Absence)).ok; sb.Clear(); sb.Append(TagAbsent).Append(" (ត)"); }
+            sb.Append("\n\n").Append(b);
+        }
+        ok &= (await telegram.SendMessageAsync(sb.ToString(), TelegramGroup.Absence)).ok;
+        if (ok && !force)
+        {
+            db.NotificationLogs.Add(new NotificationLog { Kind = "absent-daily", RefKey = key });
+            await db.SaveChangesAsync();
+        }
+        return (ok, rows.Count);
+    }
+
+    /// <summary>
+    /// #ចំណូលចំណាយប្រចាំខែ: income/expense totals for one month (to <paramref name="until"/> for the month in progress),
+    /// followed by the detailed Excel report as a file. Scheduled on the 1st for the month before.
+    /// </summary>
+    public async Task<(bool ok, string error)> MonthlyFinanceAsync(DateTime month, DateTime? until = null)
+    {
+        var from = new DateTime(month.Year, month.Month, 1);
+        var monthEnd = from.AddMonths(1).AddDays(-1);
+        var to = until is { } u && u.Date < monthEnd ? u.Date : monthEnd;
+        var m = (await finance.YearAsync(from.Year))[from.Month - 1];
+        var label = $"{FinanceService.KhMonths[from.Month - 1]} {from.Year}";
+        var partial = to < monthEnd ? $" (ដល់ថ្ងៃ {to:dd/MM/yyyy})" : "";
+        string Usd(decimal v) => (v < 0 ? "-" : "") + $"${Math.Abs(v):#,##0.00}";
+        var text = $"{TagFinance}\nខែ: <b>{TelegramService.Esc(label)}</b>{partial}\n\n" +
+                   $"💰 <b>ចំណូល</b>\n• ថ្លៃសិក្សា: {Usd(m.Tuition)}\n• ចំណូលផ្សេងៗ: {Usd(m.OtherIncome)}\nចំណូលសរុប: <b>{Usd(m.Income)}</b>\n\n" +
+                   $"💸 <b>ចំណាយ</b>\n• ប្រាក់ខែគ្រូ: {Usd(m.Salaries)}\n• ចំណាយផ្សេងៗ: {Usd(m.OtherExpense)}\nចំណាយសរុប: <b>{Usd(m.Expense)}</b>\n\n" +
+                   $"{(m.Net >= 0 ? "✅" : "⚠️")} សមតុល្យ: <b>{Usd(m.Net)}</b>";
+        var (ok, err) = await telegram.SendMessageAsync(text, TelegramGroup.Finance);
+        if (!ok) return (false, err);
+        var bytes = await finance.ExcelAsync(from, to);
+        return await telegram.SendDocumentAsync($"BLIS_finance_{from:yyyy-MM}.xlsx", bytes,
+            $"📊 របាយការណ៍ចំណូលចំណាយ {TelegramService.Esc(label)}", TelegramGroup.Finance);
     }
 
     public async Task<bool> RunOnceAsync(string kind, string key, Func<Task<bool>> action)
@@ -284,8 +365,16 @@ public class SchedulerService(IServiceScopeFactory scopes, ILogger<SchedulerServ
         if (DateTime.Now.Hour < hour) return;
         await notify.CheckAbsencesAsync();
 
+        await notify.DailyAbsencesAsync();
+
         var today = DateTime.Today.ToString("yyyyMMdd");
         await notify.FeeRemindersAsync();
+
+        if (DateTime.Today.Day == 1 && await settings.GetBoolAsync(SettingsService.TelegramNotifyMonthlyFinance, true))
+        {
+            var last = DateTime.Today.AddMonths(-1);
+            await notify.RunOnceAsync("finance-monthly", last.ToString("yyyyMM"), async () => (await notify.MonthlyFinanceAsync(last)).ok);
+        }
 
         if (await settings.GetBoolAsync(SettingsService.BackupDaily, true))
         {

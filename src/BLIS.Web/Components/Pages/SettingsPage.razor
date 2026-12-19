@@ -48,15 +48,44 @@ else
                 <MudGrid Spacing="2">
                     <MudItem xs="12" sm="7"><MudTextField @bind-Value="_s[SettingsService.TelegramToken]" Label="Bot token" InputType="InputType.Password" Variant="Variant.Outlined" Margin="Margin.Dense" HelperText="@L["From @BotFather"]" /></MudItem>
                     <MudItem xs="12" sm="5"><MudTextField @bind-Value="_s[SettingsService.TelegramChatId]" Label="Chat ID" Variant="Variant.Outlined" Margin="Margin.Dense" HelperText="@L["Group chat id, usually starts with -100"]" /></MudItem>
-                    <MudItem xs="12" sm="6"><MudSwitch T="bool" Value="B(SettingsService.TelegramNotifyEnrollment)" ValueChanged="@(v => SetB(SettingsService.TelegramNotifyEnrollment, v))" Label="@L["Notify new enrollment applications"]" Color="Color.Primary" /></MudItem>
-                    <MudItem xs="12" sm="6"><MudSwitch T="bool" Value="B(SettingsService.TelegramNotifyPayment)" ValueChanged="@(v => SetB(SettingsService.TelegramNotifyPayment, v))" Label="@L["Notify student payments"]" Color="Color.Primary" /></MudItem>
-                    <MudItem xs="12" sm="6"><MudSwitch T="bool" Value="B(SettingsService.TelegramNotifyAbsence)" ValueChanged="@(v => SetB(SettingsService.TelegramNotifyAbsence, v))" Label="@L["Notify repeated absences"]" Color="Color.Primary" /></MudItem>
-                    <MudItem xs="12" sm="6"><MudSwitch T="bool" Value="B(SettingsService.TelegramNotifyFees)" ValueChanged="@(v => SetB(SettingsService.TelegramNotifyFees, v))" Label="@L["Daily fee due reminders"]" Color="Color.Primary" /></MudItem>
-                    <MudItem xs="6" sm="3"><MudTextField @bind-Value="_s[SettingsService.AbsenceThreshold]" Label="@L["Absences in 7 days to alert"]" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
-                    <MudItem xs="6" sm="3"><MudTextField @bind-Value="_s[SettingsService.FeeReminderDays]" Label="@L["Remind days before due"]" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+                    <MudItem xs="12"><MudDivider Class="my-1" /><MudText Typo="Typo.subtitle1"><b>@L["Groups by alert type"]</b></MudText>
+                        <MudText Typo="Typo.caption" Class="mud-text-secondary">@L["TELEGRAM_GROUPS_HELP"]</MudText></MudItem>
+                    @foreach (var g in Groups)
+                    {
+                        var grp = g;
+                        <MudItem xs="12">
+                            <MudPaper Outlined="true" Class="pa-3">
+                                <div class="d-flex align-center gap-2 mb-1"><MudIcon Icon="@grp.Icon" Color="Color.Primary" /><MudText Typo="Typo.subtitle2"><b>@L[grp.Title]</b></MudText>
+                                    <MudText Typo="Typo.caption" Class="mud-text-secondary">@grp.Tag</MudText></div>
+                                <MudGrid Spacing="1">
+                                    <MudItem xs="12" sm="5"><MudTextField @bind-Value="_s[TelegramService.ChatKey(grp.Group)]" Label="Chat ID" Placeholder="@L["Same as main group"]" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+                                    <MudItem xs="12" sm="7" Class="d-flex flex-wrap align-center gap-1">
+                                        @foreach (var (key, label) in grp.Switches)
+                                        {
+                                            var k = key;
+                                            <MudSwitch T="bool" Value="B(k)" ValueChanged="@(v => SetB(k, v))" Label="@L[label]" Color="Color.Primary" />
+                                        }
+                                        @if (grp.Group == TelegramGroup.Absence)
+                                        {
+                                            <MudTextField @bind-Value="_s[SettingsService.AbsenceThreshold]" Label="@L["Absences in 7 days to alert"]" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width:200px" />
+                                        }
+                                        @if (grp.Group == TelegramGroup.Unpaid)
+                                        {
+                                            <MudTextField @bind-Value="_s[SettingsService.FeeReminderDays]" Label="@L["Remind days before due"]" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width:200px" />
+                                        }
+                                    </MudItem>
+                                    <MudItem xs="12" Class="d-flex flex-wrap gap-2">
+                                        <MudButton Size="Size.Small" Variant="Variant.Text" StartIcon="@Icons.Material.Filled.Send" OnClick="@(() => TestGroup(grp))">@L["Send test message"]</MudButton>
+                                        @if (grp.Group == TelegramGroup.Unpaid) { <MudButton Size="Size.Small" Variant="Variant.Text" OnClick="RunReminders">@L["Send fee reminders now"]</MudButton> }
+                                        @if (grp.Group == TelegramGroup.Absence) { <MudButton Size="Size.Small" Variant="Variant.Text" OnClick="RunAbsences">@L["Send today's absences now"]</MudButton> }
+                                        @if (grp.Group == TelegramGroup.Finance) { <MudButton Size="Size.Small" Variant="Variant.Text" OnClick="RunFinance">@L["Send this month's report now"]</MudButton> }
+                                    </MudItem>
+                                </MudGrid>
+                            </MudPaper>
+                        </MudItem>
+                    }
                     <MudItem xs="12" Class="d-flex gap-2 flex-wrap">
-                        <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Send" OnClick="TestTelegram">@L["Save & send test message"]</MudButton>
-                        <MudButton Variant="Variant.Outlined" OnClick="RunReminders">@L["Send fee reminders now"]</MudButton>
+                        <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Send" OnClick="TestTelegram">@L["Save & test all groups"]</MudButton>
                     </MudItem>
                 </MudGrid>
                 <MudAlert Severity="Severity.Info" Class="mt-3" Style="white-space:pre-line">@L["TELEGRAM_HELP"]</MudAlert>
@@ -113,6 +142,8 @@ Redirect URI: @($"{Nav.BaseUri}google/callback")</MudAlert>
         SettingsService.SchoolName, SettingsService.SchoolNameKh, SettingsService.SchoolAddress, SettingsService.SchoolPhone, SettingsService.SchoolLogo, SettingsService.PaymentQr,
         SettingsService.TelegramToken, SettingsService.TelegramChatId, SettingsService.TelegramNotifyEnrollment, SettingsService.TelegramNotifyPayment, SettingsService.TelegramNotifyAbsence,
         SettingsService.TelegramNotifyFees, SettingsService.AbsenceThreshold, SettingsService.FeeReminderDays,
+        SettingsService.TelegramChatEnrollment, SettingsService.TelegramChatPayment, SettingsService.TelegramChatUnpaid, SettingsService.TelegramChatAbsence,
+        SettingsService.TelegramChatFinance, SettingsService.TelegramNotifyDailyAbsence, SettingsService.TelegramNotifyMonthlyFinance,
         SettingsService.DriveClientId, SettingsService.DriveClientSecret, SettingsService.DriveFolderId, SettingsService.DriveDaily,
         SettingsService.DriveMonthly, SettingsService.DrivePostToTelegram, SettingsService.BackupDaily, SettingsService.BackupKeepDays, SettingsService.JobHour
     };
@@ -127,7 +158,8 @@ Redirect URI: @($"{Nav.BaseUri}google/callback")</MudAlert>
     {
         var all = await Settings.GetAllAsync();
         _s = Keys.ToDictionary(k => k, k => all.GetValueOrDefault(k, ""));
-        foreach (var k in new[] { SettingsService.DrivePostToTelegram, SettingsService.TelegramNotifyEnrollment, SettingsService.TelegramNotifyPayment })
+        foreach (var k in new[] { SettingsService.DrivePostToTelegram, SettingsService.TelegramNotifyEnrollment, SettingsService.TelegramNotifyPayment,
+                               SettingsService.TelegramNotifyAbsence, SettingsService.TelegramNotifyFees, SettingsService.TelegramNotifyDailyAbsence, SettingsService.TelegramNotifyMonthlyFinance })
             if (string.IsNullOrEmpty(_s[k])) _s[k] = "true"; // these are on unless turned off
         _driveConnected = await Drive.IsConnectedAsync();
         _backups = Backup.List().ToList();
@@ -153,11 +185,54 @@ Redirect URI: @($"{Nav.BaseUri}google/callback")</MudAlert>
         _s![SettingsService.PaymentQr] = await Files.SaveAsync(s, "school", Path.GetExtension(f.Name));
     }
 
+    private record GroupDef(TelegramGroup Group, string Title, string Tag, string Icon, (string key, string label)[] Switches);
+    private static readonly GroupDef[] Groups =
+    {
+        new(TelegramGroup.Enrollment, "Enrollment group", NotificationService.TagNewStudent, Icons.Material.Filled.PersonAdd,
+            new[] { (SettingsService.TelegramNotifyEnrollment, "Notify new enrollment applications") }),
+        new(TelegramGroup.Payment, "Payment group", NotificationService.TagPayment, Icons.Material.Filled.Payments,
+            new[] { (SettingsService.TelegramNotifyPayment, "Notify student payments") }),
+        new(TelegramGroup.Unpaid, "Unpaid group", NotificationService.TagUnpaid, Icons.Material.Filled.MoneyOff,
+            new[] { (SettingsService.TelegramNotifyFees, "Daily fee due reminders") }),
+        new(TelegramGroup.Absence, "Absence group", NotificationService.TagAbsent, Icons.Material.Filled.EventBusy,
+            new[] { (SettingsService.TelegramNotifyDailyAbsence, "Daily list of absent students"), (SettingsService.TelegramNotifyAbsence, "Notify repeated absences") }),
+        new(TelegramGroup.Finance, "Monthly income & expense group", NotificationService.TagFinance, Icons.Material.Filled.AccountBalance,
+            new[] { (SettingsService.TelegramNotifyMonthlyFinance, "Monthly report on the 1st (with Excel file)") }),
+    };
+
+    private async Task<(bool ok, string err)> SendTest(GroupDef g)
+        => await Telegram.SendMessageAsync($"✅ BLIS: {TelegramService.Esc(L[g.Title])} {g.Tag}\nTelegram ភ្ជាប់បានជោគជ័យ / connected successfully", g.Group);
+
+    private async Task TestGroup(GroupDef g)
+    {
+        await Save();
+        var (ok, err) = await SendTest(g);
+        Snackbar.Add(ok ? $"{L[g.Title]}: {L["Test message sent"]}" : $"{L[g.Title]}: {err}", ok ? Severity.Success : Severity.Error);
+    }
+
     private async Task TestTelegram()
     {
         await Save();
         var (ok, err) = await Telegram.SendMessageAsync("✅ BLIS: Telegram ភ្ជាប់បានជោគជ័យ / connected successfully");
         Snackbar.Add(ok ? L["Test message sent"] : $"Telegram: {err}", ok ? Severity.Success : Severity.Error);
+        if (!ok) return;
+        // Each group that has its own chat id gets its own test message.
+        foreach (var g in Groups.Where(g => !string.IsNullOrWhiteSpace(_s![TelegramService.ChatKey(g.Group)])))
+            await TestGroup(g);
+    }
+
+    private async Task RunAbsences()
+    {
+        await Save();
+        var (sent, count) = await Notify.DailyAbsencesAsync(force: true);
+        Snackbar.Add(count == 0 ? L["No absences today"] : sent ? L["Done"] : "Telegram error", count == 0 ? Severity.Info : sent ? Severity.Success : Severity.Error);
+    }
+
+    private async Task RunFinance()
+    {
+        await Save();
+        var (ok, err) = await Notify.MonthlyFinanceAsync(DateTime.Today, DateTime.Today);
+        Snackbar.Add(ok ? L["Done"] : $"Telegram: {err}", ok ? Severity.Success : Severity.Error);
     }
 
     private async Task RunReminders()

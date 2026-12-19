@@ -54,6 +54,13 @@ public class SettingsService(IDbContextFactory<AppDbContext> factory)
     public const string TelegramNotifyPayment = "Telegram.NotifyPayment";
     public const string TelegramNotifyAbsence = "Telegram.NotifyAbsence";
     public const string TelegramNotifyFees = "Telegram.NotifyFees";
+    public const string TelegramChatEnrollment = "Telegram.ChatId.Enrollment";
+    public const string TelegramChatPayment = "Telegram.ChatId.Payment";
+    public const string TelegramChatUnpaid = "Telegram.ChatId.Unpaid";
+    public const string TelegramChatAbsence = "Telegram.ChatId.Absence";
+    public const string TelegramChatFinance = "Telegram.ChatId.Finance";
+    public const string TelegramNotifyDailyAbsence = "Telegram.NotifyDailyAbsence";
+    public const string TelegramNotifyMonthlyFinance = "Telegram.NotifyMonthlyFinance";
     public const string AbsenceThreshold = "Telegram.AbsenceThreshold";
     public const string FeeReminderDays = "Telegram.FeeReminderDays";
     public const string DriveClientId = "Drive.ClientId";
