@@ -213,12 +213,16 @@ Redirect URI: @($"{Nav.BaseUri}google/callback")</MudAlert>
     private async Task TestTelegram()
     {
         await Save();
-        var (ok, err) = await Telegram.SendMessageAsync("✅ BLIS: Telegram ភ្ជាប់បានជោគជ័យ / connected successfully");
-        Snackbar.Add(ok ? L["Test message sent"] : $"Telegram: {err}", ok ? Severity.Success : Severity.Error);
-        if (!ok) return;
+        var own = Groups.Where(g => !string.IsNullOrWhiteSpace(_s![TelegramService.ChatKey(g.Group)])).ToList();
+        // The main group is optional when every alert type has its own group: test it only if it is filled in (or nothing is).
+        if (!string.IsNullOrWhiteSpace(_s![SettingsService.TelegramChatId]) || own.Count == 0)
+        {
+            var (ok, err) = await Telegram.SendMessageAsync("✅ BLIS: Telegram ភ្ជាប់បានជោគជ័យ / connected successfully");
+            Snackbar.Add(ok ? L["Test message sent"] : $"Telegram: {err}", ok ? Severity.Success : Severity.Error);
+            if (!ok) return;
+        }
         // Each group that has its own chat id gets its own test message.
-        foreach (var g in Groups.Where(g => !string.IsNullOrWhiteSpace(_s![TelegramService.ChatKey(g.Group)])))
-            await TestGroup(g);
+        foreach (var g in own) await TestGroup(g);
     }
 
     private async Task RunAbsences()
