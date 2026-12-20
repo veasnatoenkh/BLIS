@@ -34,8 +34,8 @@ public class TelegramService(IHttpClientFactory httpFactory, SettingsService set
     {
         var token = await settings.GetAsync(SettingsService.TelegramToken);
         var chat = await ChatIdAsync(group);
-        if (string.IsNullOrWhiteSpace(token) || string.IsNullOrWhiteSpace(chat))
-            return (false, "Telegram is not configured");
+        if (string.IsNullOrWhiteSpace(token)) return (false, "Telegram is not configured (Bot token is empty)");
+        if (string.IsNullOrWhiteSpace(chat)) return (false, "Chat ID is empty (main group is used for announcements, leave and Drive links)");
         try
         {
             var http = httpFactory.CreateClient();
@@ -58,8 +58,8 @@ public class TelegramService(IHttpClientFactory httpFactory, SettingsService set
     {
         var token = await settings.GetAsync(SettingsService.TelegramToken);
         var chat = await ChatIdAsync(group);
-        if (string.IsNullOrWhiteSpace(token) || string.IsNullOrWhiteSpace(chat))
-            return (false, "Telegram is not configured");
+        if (string.IsNullOrWhiteSpace(token)) return (false, "Telegram is not configured (Bot token is empty)");
+        if (string.IsNullOrWhiteSpace(chat)) return (false, "Chat ID is empty (main group is used for announcements, leave and Drive links)");
         try
         {
             var http = httpFactory.CreateClient();
