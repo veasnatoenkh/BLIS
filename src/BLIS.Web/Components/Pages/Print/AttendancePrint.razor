@@ -1,0 +1,76 @@
+@page "/print/attendance"
+@layout PrintLayout
+@inject AttendanceSheetService Sheets
+
+@* Same layout as the school's own "Attendent list.xlsx" (see AttendanceSheetService), one page per class / time slot. *@
+<PageTitle>Attendance @_month.ToString("yyyy-MM")</PageTitle>
+<style>@@media print { @@page { size: A4 landscape; margin: 7mm; } }</style>
+
+@if (_loaded && _groups.Count == 0) { <p>@L["No records"]</p> }
+@foreach (var g in _groups)
+{
+    var marks = _marks[g.Key];
+    <table class="att-sheet">
+        <colgroup>
+            <col style="width:8mm" /><col style="width:44mm" /><col style="width:12mm" />
+            @for (int d = 1; d <= 31; d++) { <col /> }
+            <col style="width:12mm" /><col style="width:12mm" /><col style="width:12mm" />
+        </colgroup>
+        <thead>
+            <tr><th colspan="37" class="ttl">
+                <div>តារាងសម្រង់អវត្តមានប្រចាំខែ</div>
+                <div class="grp">@g.Name@(g.Unassigned ? " · មិនទាន់កំណត់ម៉ោង" : g.Slot.Length > 0 ? $" · ម៉ោង {g.Slot.Replace("-", " - ")}" : "")@(g.Days.Length > 0 ? $" · {Days(g.Days)}" : "") · សិស្ស @g.Members.Count នាក់</div>
+            </th></tr>
+            <tr><th rowspan="3">លរ</th><th rowspan="3">ឈ្មោះ</th><th rowspan="3">ភេទ</th><th colspan="4">ប្រចាំខែ</th><th colspan="30">@AttendanceSheetService.KhMonths[_month.Month - 1] @_month.Year</th></tr>
+            <tr>
+                @for (int d = 1; d <= 31; d++) { <th class="@Css(g, d)"><div class="day">@(d <= _days ? AttendanceSheetService.KhDays[(int)_month.AddDays(d - 1).DayOfWeek] : "")</div></th> }
+                <th colspan="3">សរុប</th>
+            </tr>
+            <tr>
+                @for (int d = 1; d <= 31; d++) { <th class="@Css(g, d)">@(d <= _days ? d.ToString("00") : "")</th> }
+                <th class="sm">វត្តមាន</th><th class="sm">អវត្តមាន</th><th class="sm">ច្បាប់</th>
+            </tr>
+        </thead>
+        <tbody>
+            @for (int i = 0; i < Math.Max(g.Members.Count, 22); i++)
+            {
+                var s = i < g.Members.Count ? g.Members[i].Student : null;
+                var mine = s == null ? new List<string>() : marks.Where(x => x.Key.Item1 == s.Id).Select(x => x.Value).ToList();
+                <tr>
+                    <td>@(i + 1)</td>
+                    <td class="nm">@(s == null ? "" : string.IsNullOrWhiteSpace(s.NameKh) ? s.FullName : s.NameKh)</td>
+                    <td>@(s == null ? "" : s.Gender == Gender.Female ? "ស្រី" : "ប្រុស")</td>
+                    @for (int d = 1; d <= 31; d++) { <td class="@Css(g, d)">@(s != null && marks.TryGetValue((s.Id, d), out var mk) ? mk : "")</td> }
+                    @foreach (var k in new[] { "C", "A", "P" }) { <td>@(mine.Count > 0 ? mine.Count(x => x == k) : "")</td> }
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+@code {
+    [CascadingParameter] private Task<AuthenticationState> Auth { get; set; } = default!;
+    [SupplyParameterFromQuery(Name = "month")] public string? Month { get; set; }
+    [SupplyParameterFromQuery(Name = "keys")] public string? Keys { get; set; }
+    private List<AttendanceSheetService.Group> _groups = new();
+    private Dictionary<string, Dictionary<(int, int), string>> _marks = new();
+    private DateTime _month;
+    private int _days;
+    private bool _loaded;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _month = DateTime.TryParse($"{Month}-01", out var m) ? m : new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1);
+        _days = DateTime.DaysInMonth(_month.Year, _month.Month);
+        var user = (await Auth).User;
+        var keys = (Keys ?? "").Split(',').ToHashSet();
+        var groups = (await Sheets.GroupsAsync(user.IsInRole(Roles.Admin) ? null : user.TeacherId() ?? -1)).Where(g => keys.Contains(g.Key)).ToList();
+        _marks = await Sheets.MarksAsync(groups, _month);
+        _groups = groups;
+        _loaded = true;
+    }
+
+    // Weekend days are shaded, except for classes that study on the weekend.
+    private string Css(AttendanceSheetService.Group g, int d) => g.Days != "Sat-Sun" && d <= _days && _month.AddDays(d - 1).DayOfWeek is (DayOfWeek.Saturday or DayOfWeek.Sunday) ? "we" : "";
+    private static string Days(string d) => d.Replace("Mon-Fri", "ច័ន្ទ-សុក្រ").Replace("Sat-Sun", "សៅរ៍-អាទិត្យ");
+}

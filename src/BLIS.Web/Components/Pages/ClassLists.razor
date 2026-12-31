@@ -1,0 +1,134 @@
+@page "/class-lists"
+@inject IDbContextFactory<AppDbContext> DbFactory
+@inject AttendanceSheetService Sheets
+@inject BrowserService Browser
+@inject ISnackbar Snackbar
+
+<PageHeader Title="@L["Class lists"]" Subtitle="@L["Students of each class and study time; print attendance sheets"]">
+    <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.GridOn" Disabled="@(_busy || !Printable.Any())" OnClick="@(() => Excel(Printable.ToList(), "All"))">Excel</MudButton>
+    <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Print" Disabled="@(!Printable.Any())" Href="@PrintUrl(Printable)" Target="_blank">@L["Print all shown"]</MudButton>
+</PageHeader>
+
+<MudPaper Class="pa-3 mb-3 card" Elevation="1">
+    <MudGrid Spacing="2" Class="align-center">
+        <MudItem xs="12" sm="5">
+            <MudSelect T="string" @bind-Value="_filter" Label="@($"{L["Course"]} / {L["Class"]}")" Variant="Variant.Outlined" Margin="Margin.Dense">
+                <MudSelectItem T="string" Value="@("")">@L["All courses and classes"]</MudSelectItem>
+                @foreach (var g in _groups.DistinctBy(g => g.Target)) { <MudSelectItem T="string" Value="@g.Target">@NameOf(g)</MudSelectItem> }
+            </MudSelect>
+        </MudItem>
+        <MudItem xs="12" sm="3">
+            <MudDatePicker Date="_month" DateChanged="@(d => _month = d ?? DateTime.Today)" Label="@L["Month"]" OpenTo="OpenTo.Month" FixDay="1" DateFormat="MM/yyyy" Variant="Variant.Outlined" Margin="Margin.Dense" />
+        </MudItem>
+        <MudItem xs="12" sm="4"><MudSwitch T="bool" @bind-Value="_showEmpty" Label="@L["Show empty groups"]" Color="Color.Primary" /></MudItem>
+    </MudGrid>
+</MudPaper>
+
+@if (_loading) { <MudProgressLinear Indeterminate /> }
+else if (!Shown.Any()) { <MudAlert Severity="Severity.Info">@L["No records"]</MudAlert> }
+
+<MudGrid Spacing="3">
+    @foreach (var g in Shown)
+    {
+        <MudItem xs="12" md="6" lg="4" @key="g.Key">
+            <MudPaper Class="pa-4 card group-card" Elevation="1">
+                <div class="d-flex align-start gap-2">
+                    <div style="flex:1;min-width:0">
+                        <div style="font-weight:700">@NameOf(g)</div>
+                        @if (g.Unassigned) { <MudText Color="Color.Warning" Style="font-weight:600">⚠ @L["No study time yet"]</MudText> }
+                        else if (g.Slot.Length > 0) { <MudText Color="Color.Primary" Style="font-size:1.15rem;font-weight:700">@g.Slot.Replace("-", " - ")</MudText> }
+                        @if (g.Days.Length > 0) { <div class="mud-text-secondary" style="font-size:.85rem">@DaysText(g.Days)</div> }
+                    </div>
+                    <MudChip T="string" Color="@(g.Unassigned ? Color.Warning : g.Members.Count == 0 ? Color.Default : Color.Primary)" Class="group-count">@g.Members.Count @L["people"]</MudChip>
+                </div>
+                @if (g.Members.Count > 0)
+                {
+                    <div class="d-flex flex-wrap gap-2 mt-3">
+                        <MudButton Size="Size.Small" Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Print" Href="@PrintUrl(new[] { g })" Target="_blank">@L["Print attendance sheet"]</MudButton>
+                        <MudButton Size="Size.Small" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.GridOn" Disabled="_busy" OnClick="@(() => Excel(new() { g }, g.SheetName))">Excel</MudButton>
+                        <MudButton Size="Size.Small" Variant="Variant.Text" EndIcon="@(IsOpen(g) ? Icons.Material.Filled.ExpandLess : Icons.Material.Filled.ExpandMore)" OnClick="@(() => Toggle(g))">@L["View students"]</MudButton>
+                    </div>
+                }
+                @if (IsOpen(g) && g.Members.Count > 0)
+                {
+                    @if (g.Unassigned && _isAdmin) { <MudText Typo="Typo.body2" Class="mt-3">@L["Choose the study time of these students so they appear in the right group."]</MudText> }
+                    <div class="mt-3">
+                        @foreach (var (m, i) in g.Members.Select((m, i) => (m, i + 1)))
+                        {
+                            <div class="d-flex flex-wrap align-center gap-2 py-1" style="border-top:1px solid var(--mud-palette-lines-default)" @key="m.Student.Id">
+                                <span style="width:24px" class="mud-text-secondary">@i</span>
+                                <div style="flex:1;min-width:130px">
+                                    <MudLink Href="@($"/students/{m.Student.Id}")">@(string.IsNullOrWhiteSpace(m.Student.NameKh) ? m.Student.FullName : m.Student.NameKh)</MudLink>
+                                    <div class="mud-text-secondary" style="font-size:.78rem">@m.Student.StudentCode · @L.E(m.Student.Gender)</div>
+                                </div>
+                                @if (_isAdmin && m.EnrollmentId != null && Times(g).Count > 1)
+                                {
+                                    <MudSelect T="string" Value="m.StudyTime" ValueChanged="@(v => Move(m, v))" Label="@L["Study time"]" Margin="Margin.Dense" Dense="true" Style="max-width:210px">
+                                        @foreach (var t in Times(g)) { <MudSelectItem T="string" Value="@t">@DaysText(t)</MudSelectItem> }
+                                        @if (m.StudyTime.Length > 0 && !Times(g).Contains(m.StudyTime)) { <MudSelectItem T="string" Value="@m.StudyTime">@DaysText(m.StudyTime)</MudSelectItem> }
+                                    </MudSelect>
+                                }
+                            </div>
+                        }
+                    </div>
+                }
+            </MudPaper>
+        </MudItem>
+    }
+</MudGrid>
+
+@code {
+    [CascadingParameter] private Task<AuthenticationState> Auth { get; set; } = default!;
+    private List<AttendanceSheetService.Group> _groups = new();
+    private readonly HashSet<string> _toggled = new();
+    private string _filter = "";
+    private DateTime? _month = DateTime.Today;
+    private bool _showEmpty, _busy, _isAdmin, _loading = true;
+
+    private IEnumerable<AttendanceSheetService.Group> Shown => _groups.Where(g => (_filter == "" || g.Target == _filter) && (_showEmpty || g.Members.Count > 0));
+    private IEnumerable<AttendanceSheetService.Group> Printable => Shown.Where(g => g.Members.Count > 0);
+
+    protected override async Task OnInitializedAsync()
+    {
+        _isAdmin = (await Auth).User.IsInRole(Roles.Admin);
+        await Load();
+        _loading = false;
+    }
+
+    // A teacher account without a linked teacher has no groups (-1 matches nothing).
+    private async Task Load() => _groups = await Sheets.GroupsAsync(_isAdmin ? null : (await Auth).User.TeacherId() ?? -1);
+
+    // Groups that need a study time start open; the others start closed.
+    private bool IsOpen(AttendanceSheetService.Group g) => g.Unassigned != _toggled.Contains(g.Key);
+    private void Toggle(AttendanceSheetService.Group g) { if (!_toggled.Remove(g.Key)) _toggled.Add(g.Key); }
+
+    private string NameOf(AttendanceSheetService.Group g) => !L.IsKhmer && g.Course != null ? g.Course.Name : g.Name;
+    private string DaysText(string t) => L.IsKhmer ? t.Replace("Mon-Fri", "ច័ន្ទ-សុក្រ").Replace("Sat-Sun", "សៅរ៍-អាទិត្យ") : t;
+    private static List<string> Times(AttendanceSheetService.Group g) => g.Course == null ? new() : CourseDetail.Times(g.Course);
+
+    private string PrintUrl(IEnumerable<AttendanceSheetService.Group> groups) =>
+        $"/print/attendance?month={_month:yyyy-MM}&keys={Uri.EscapeDataString(string.Join(",", groups.Select(g => g.Key)))}";
+
+    private async Task Excel(List<AttendanceSheetService.Group> groups, string name)
+    {
+        _busy = true;
+        try
+        {
+            var file = $"Attendance_{string.Concat(name.Split(Path.GetInvalidFileNameChars()))}_{_month:yyyy-MM}.xlsx";
+            await Browser.DownloadAsync(file, await Sheets.BuildAsync(groups, _month ?? DateTime.Today), ExcelService.Mime);
+        }
+        finally { _busy = false; }
+    }
+
+    private async Task Move(AttendanceSheetService.Member m, string time)
+    {
+        if (!_isAdmin || time == m.StudyTime) return;
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var e = await db.CourseEnrollments.FindAsync(m.EnrollmentId);
+        if (e == null) return;
+        e.StudyTime = time;
+        await db.SaveChangesAsync();
+        Snackbar.Add($"{L["Student moved"]}: {m.Student.Display} → {DaysText(time)}", Severity.Success);
+        await Load();
+    }
+}
