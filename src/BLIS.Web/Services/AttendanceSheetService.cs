@@ -13,50 +13,98 @@ public class AttendanceSheetService(IDbContextFactory<AppDbContext> factory)
 {
     public const string Font = "Khmer OS Siemreap";
     private const int FirstRow = 5, FirstDayCol = 4, TotalCol = 35, CodeCol = 38; // D..AH = 31 days, AI..AK totals, AL code
-    private static readonly string[] KhDays = { "អាទិត្យ", "ច័ន្ទ", "អង្គារ", "ពុធ", "ព្រហស្បតិ៍", "សុក្រ", "សៅរ៍" };
+    public static readonly string[] KhDays = { "អាទិត្យ", "ច័ន្ទ", "អង្គារ", "ពុធ", "ព្រហស្បតិ៍", "សុក្រ", "សៅរ៍" };
     public static readonly string[] KhMonths = { "មករា", "កុម្ភៈ", "មីនា", "មេសា", "ឧសភា", "មិថុនា", "កក្កដា", "សីហា", "កញ្ញា", "តុលា", "វិច្ឆិកា", "ធ្នូ" };
 
-    private record Group(string SheetName, string Title, string Target, int? ClassId, int? CourseId, List<Student> Students);
+    /// <summary>A student in a group; EnrollmentId/StudyTime are empty for school classes.</summary>
+    public record Member(Student Student, int? EnrollmentId, string StudyTime);
+
+    /// <summary>One attendance list: a school class, or one time slot of a course.</summary>
+    /// <param name="Key">Stable id used in print/download links, e.g. "course:3:16:00-17:00".</param>
+    /// <param name="Unassigned">Students of a course whose study time matches none of its time slots.</param>
+    public record Group(string Key, string SheetName, string Name, string Slot, SchoolClass? Class, Course? Course, bool Unassigned, List<Member> Members)
+    {
+        public string Target => Class != null ? $"class:{Class.Id}" : $"course:{Course!.Id}";
+        public List<Student> Students => Members.Select(m => m.Student).ToList();
+        /// <summary>"Mon-Fri", "Sat-Sun" or "" when the slot is not tied to one of them.</summary>
+        public string Days
+        {
+            get
+            {
+                if (Course == null || Unassigned) return "";
+                var days = Split(Course.Days);
+                var on = days.Where(d => Slot.Length == 0 || Split(Course.SlotsFor(d)).Contains(Slot)).ToList();
+                return on.Count == 1 ? on[0] : "";
+            }
+        }
+    }
+
+    /// <summary>Every active course split by time slot, plus the school classes.</summary>
+    /// <param name="teacherId">null = everything (admin); otherwise only what this teacher teaches</param>
+    public async Task<List<Group>> GroupsAsync(int? teacherId)
+    {
+        await using var db = await factory.CreateDbContextAsync();
+        var courses = db.Courses.Where(c => c.IsActive);
+        IQueryable<SchoolClass> classes = db.Classes;
+        if (teacherId != null)
+        {
+            courses = courses.Where(c => c.TeacherId == teacherId);
+            var ids = await db.Timetable.Where(t => t.TeacherId == teacherId && t.ClassId != null).Select(t => t.ClassId!.Value).Distinct().ToListAsync();
+            classes = classes.Where(c => c.HomeroomTeacherId == teacherId || ids.Contains(c.Id));
+        }
+        var groups = await CourseGroupsAsync(db, courses);
+        groups.AddRange(await ClassGroupsAsync(db, classes));
+        return groups;
+    }
+
+    private static async Task<List<Group>> ClassGroupsAsync(AppDbContext db, IQueryable<SchoolClass> query)
+    {
+        var classes = await query.OrderBy(c => c.Name).AsNoTracking().ToListAsync();
+        var ids = classes.Select(c => c.Id).ToList();
+        var students = await db.Students.Where(s => s.ClassId != null && ids.Contains(s.ClassId.Value) && s.Status == StudentStatus.Active)
+            .OrderBy(s => s.StudentCode).AsNoTracking().ToListAsync();
+        return classes.Select(c => new Group($"class:{c.Id}", c.Name, c.Name, "", c, null, false,
+            students.Where(s => s.ClassId == c.Id).Select(s => new Member(s, null, "")).ToList())).ToList();
+    }
+
+    private static async Task<List<Group>> CourseGroupsAsync(AppDbContext db, IQueryable<Course> query)
+    {
+        var groups = new List<Group>();
+        var courses = await query.OrderBy(c => c.ProgramType).ThenBy(c => c.Name).AsNoTracking().ToListAsync();
+        var ids = courses.Select(c => c.Id).ToList();
+        var enrollments = await db.CourseEnrollments.Include(e => e.Student)
+            .Where(e => ids.Contains(e.CourseId) && e.Status == EnrollmentStatus.Active && e.Student!.Status == StudentStatus.Active)
+            .OrderBy(e => e.Id).AsNoTracking().ToListAsync();
+        foreach (var c in courses)
+        {
+            // Each course keeps its own study time; older enrollments fall back to the student's single study time.
+            var members = enrollments.Where(e => e.CourseId == c.Id).GroupBy(e => e.StudentId).Select(g => g.First()).OrderBy(e => e.Student!.StudentCode)
+                .Select(e => new Member(e.Student!, e.Id, string.IsNullOrWhiteSpace(e.StudyTime) ? e.Student!.StudyTime ?? "" : e.StudyTime)).ToList();
+            var name = string.IsNullOrWhiteSpace(c.NameKh) ? c.Name : c.NameKh;
+            var slots = Split(c.AllSlots).Distinct().ToList();
+            if (slots.Count <= 1) { groups.Add(new Group($"course:{c.Id}:", name, name, slots.FirstOrDefault() ?? "", null, c, false, members)); continue; }
+            foreach (var slot in slots)
+                groups.Add(new Group($"course:{c.Id}:{slot}", Fit(name, ShortSlot(slot)), name, slot, null, c, false, members.Where(m => m.StudyTime.Contains(slot)).ToList()));
+            var rest = members.Where(m => !slots.Any(m.StudyTime.Contains)).ToList();
+            if (rest.Count > 0) groups.Add(new Group($"course:{c.Id}:other", Fit(name, "ផ្សេងៗ"), name, "", null, c, true, rest));
+        }
+        return groups;
+    }
 
     /// <param name="mode">"class", "course" or "all" (every active program, one sheet per time slot)</param>
     public async Task<byte[]> BuildAsync(string mode, int? id, DateTime month)
     {
+        await using var db = await factory.CreateDbContextAsync();
+        var groups = mode == "class" && id != null ? await ClassGroupsAsync(db, db.Classes.Where(c => c.Id == id))
+            : await CourseGroupsAsync(db, mode == "course" && id != null ? db.Courses.Where(c => c.Id == id) : db.Courses.Where(c => c.IsActive));
+        return await BuildAsync(groups, month);
+    }
+
+    /// <summary>One worksheet per given group.</summary>
+    public async Task<byte[]> BuildAsync(List<Group> groups, DateTime month)
+    {
         month = new DateTime(month.Year, month.Month, 1);
         await using var db = await factory.CreateDbContextAsync();
-        var groups = new List<Group>();
-        if (mode == "class" && id != null)
-        {
-            var c = await db.Classes.FindAsync(id) ?? throw new InvalidOperationException("Class not found");
-            var students = await db.Students.Where(s => s.ClassId == id && s.Status == StudentStatus.Active).OrderBy(s => s.StudentCode).AsNoTracking().ToListAsync();
-            groups.Add(new Group(c.Name, c.Name, $"class:{c.Id}", c.Id, null, students));
-        }
-        else
-        {
-            var courses = mode == "course" && id != null
-                ? await db.Courses.Where(c => c.Id == id).AsNoTracking().ToListAsync()
-                : await db.Courses.Where(c => c.IsActive).OrderBy(c => c.ProgramType).ThenBy(c => c.Name).AsNoTracking().ToListAsync();
-            foreach (var c in courses)
-            {
-                var rows = await db.CourseEnrollments.Where(e => e.CourseId == c.Id && e.Status == EnrollmentStatus.Active && e.Student!.Status == StudentStatus.Active)
-                    .Select(e => new { e.Student, e.StudyTime }).AsNoTracking().ToListAsync();
-                rows = rows.GroupBy(r => r.Student!.Id).Select(g => g.First()).OrderBy(r => r.Student!.StudentCode).ToList();
-                var students = rows.Select(r => r.Student!).ToList();
-                // Each course keeps its own study time; older enrollments fall back to the student's single study time.
-                var times = rows.ToDictionary(r => r.Student!.Id, r => string.IsNullOrWhiteSpace(r.StudyTime) ? r.Student!.StudyTime ?? "" : r.StudyTime);
-                var name = string.IsNullOrWhiteSpace(c.NameKh) ? c.Name : c.NameKh;
-                var slots = Split(c.AllSlots).Distinct().ToList();
-                if (slots.Count <= 1) { groups.Add(new Group(name, $"{name} {c.TimeSlots}".Trim(), $"course:{c.Id}", null, c.Id, students)); continue; }
-                var used = new HashSet<int>();
-                foreach (var slot in slots)
-                {
-                    var inSlot = students.Where(s => times[s.Id].Contains(slot)).ToList();
-                    used.UnionWith(inSlot.Select(s => s.Id));
-                    groups.Add(new Group(Fit(name, ShortSlot(slot)), $"{name} · {L(slot)}", $"course:{c.Id}", null, c.Id, inSlot));
-                }
-                var rest = students.Where(s => !used.Contains(s.Id)).ToList();
-                if (rest.Count > 0) groups.Add(new Group(Fit(name, "ផ្សេងៗ"), $"{name} · ម៉ោងផ្សេងៗ", $"course:{c.Id}", null, c.Id, rest));
-            }
-        }
 
         // Pre-fill marks already recorded in the system for this month
         var end = month.AddMonths(1);
@@ -80,7 +128,6 @@ public class AttendanceSheetService(IDbContextFactory<AppDbContext> factory)
         return ms.ToArray();
     }
 
-    private static string L(string slot) => slot.Replace("-", " - ");
     public static List<string> Split(string? s) => (s ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
 
     /// <summary>"16:00-17:00" → "4-5" like the school's sheet names (7-11, 1-4, 4-5 ...).</summary>
@@ -108,6 +155,21 @@ public class AttendanceSheetService(IDbContextFactory<AppDbContext> factory)
         return n;
     }
 
+    private static Dictionary<int, List<AttendanceRecord>> RecordsOf(Group g, List<AttendanceRecord> recs) =>
+        recs.Where(r => g.Class != null ? r.ClassId == g.Class.Id && r.CourseId == null : r.CourseId == g.Course!.Id)
+            .GroupBy(r => r.StudentId).ToDictionary(x => x.Key, x => x.ToList());
+
+    /// <summary>Marks already recorded for the month, keyed by (student id, day), for the printed sheet.</summary>
+    public async Task<Dictionary<string, Dictionary<(int, int), string>>> MarksAsync(List<Group> groups, DateTime month)
+    {
+        month = new DateTime(month.Year, month.Month, 1);
+        var end = month.AddMonths(1);
+        await using var db = await factory.CreateDbContextAsync();
+        var recs = await db.Attendance.Where(a => a.Date >= month && a.Date < end).AsNoTracking().ToListAsync();
+        return groups.ToDictionary(g => g.Key, g => RecordsOf(g, recs).Values.SelectMany(x => x)
+            .GroupBy(a => (a.StudentId, a.Date.Day)).ToDictionary(x => x.Key, x => Mark(x.Last().Status)));
+    }
+
     private static string Mark(AttendanceStatus s) => s switch
     {
         AttendanceStatus.Present => "C", AttendanceStatus.Absent => "A", AttendanceStatus.Permission => "P", _ => "C"
@@ -123,7 +185,7 @@ public class AttendanceSheetService(IDbContextFactory<AppDbContext> factory)
         ws.PageSetup.Scale = 57;
         ws.SheetView.View = XLSheetViewOptions.PageBreakPreview;
         ws.SheetView.ZoomScale = 85;
-        int rows = Math.Max(g.Students.Count, TemplateRows);
+        int rows = Math.Max(g.Members.Count, TemplateRows);
         if (rows > TemplateRows) ws.Row(FirstRow + 1).InsertRowsBelow(rows - TemplateRows); // copies the row formatting
         int last = FirstRow + rows - 1;
         string ColL(int c) => XLHelper.GetColumnLetterFromNumber(c);
@@ -134,15 +196,15 @@ public class AttendanceSheetService(IDbContextFactory<AppDbContext> factory)
 
         // Clear the sample marks, then fill students
         ws.Range(FirstRow, 2, last, FirstDayCol + 30).Clear(XLClearOptions.Contents);
-        var byStudent = recs.Where(r => g.ClassId != null ? r.ClassId == g.ClassId && r.CourseId == null : r.CourseId == g.CourseId)
-            .GroupBy(r => r.StudentId).ToDictionary(x => x.Key, x => x.ToList());
+        var byStudent = RecordsOf(g, recs);
+        var students = g.Students;
         for (int i = 0; i < rows; i++)
         {
             int r = FirstRow + i;
-            if (i < g.Students.Count)
+            if (i < students.Count)
             {
                 ws.Cell(r, 1).Value = i + 1;
-                var s = g.Students[i];
+                var s = students[i];
                 ws.Cell(r, 2).Value = string.IsNullOrWhiteSpace(s.NameKh) ? s.FullName : s.NameKh;
                 ws.Cell(r, 3).Value = s.Gender == Gender.Female ? "ស្រី" : "ប្រុស";
                 ws.Cell(r, CodeCol).Value = s.StudentCode;
